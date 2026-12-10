@@ -45,6 +45,8 @@ td.bad{background:var(--badbg);color:var(--bad)}
 td.ok{background:var(--okbg)}
 td b{font-size:16px}
 td.tot{background:var(--bg)}
+tr.tot th,tr.tot td{background:var(--bg);font-weight:700}
+#dur input{width:70px;text-align:center}#dur td.mod input{border-color:var(--sun);border-width:2px}
 tr.sel th,tr.sel td{background:var(--selbg);font-weight:600}
 #migl th{white-space:normal}
 td .have{display:block;width:52px;margin:3px auto 0;font-size:13px;padding:2px 4px}
@@ -122,9 +124,14 @@ button.wa{background:#1f8f4e;border-color:#1f8f4e;color:#fff}button.wa:hover{bac
 </section>
 
 <section>
-  <h2>2. Personale necessario</h2>
+  <h2>2. Personale necessario e ore</h2>
+  <p>Unità minime per i pasti inseriti e ore totali (unità × durata del turno). È il dato del giorno controllato.</p>
   <div class="scroll"><table id="ris"></table></div>
   <div id="esito" aria-live="polite"></div>
+  <details id="durDet"><summary>Durata del turno per unità</summary>
+    <p id="durNota"></p>
+    <div class="scroll"><table id="dur"></table></div>
+  </details>
   <div class="row"><button type="button" id="copia">Copia la tabella (per Excel)</button><span id="copiato" class="sub" aria-live="polite"></span></div>
 </section>
 
@@ -146,6 +153,7 @@ button.wa{background:#1f8f4e;border-color:#1f8f4e;color:#fff}button.wa:hover{bac
     <li>"Aiuto cuoco" corrisponde al <b>secondo cuoco</b> del Capitolato; "ASM" all'assistente mensa.</li>
     <li>Sono <b>minimi in compresenza</b> per l'intero servizio: non sono ore, né teste in organico, e non comprendono sostituzioni, autisti o migliorie offerte in gara.</li>
     <li>La colazione prevede solo ASM.</li>
+    <li>Ore del riquadro 2 = unità necessarie × durata del turno per unità. La durata è presa dal Piano di lavoro della mensa per quel giorno (minuti offerti ÷ unità offerte); se il Piano non prevede quella figura nel giorno, da un altro giorno del Piano, altrimenti standard (colazione 2:30, ASM 3:00, cuoco e aiuto 4:00). Si può modificare in «Durata del turno per unità».</li>
     <li>Tipologia di servizio e pasti di partenza provengono dall'allegato Lotto 13 (esigenze di vettovagliamento 2026): lunedì-giovedì, venerdì, sabato e festivi, esclusi luglio e agosto, con razione ordinaria, media e pesante sommate. Il 13° Rgt. Humint e il 41° Rgt. IMINT, a catering completo, sono anche centri di cottura A.D.: i pasti veicolati a Caserma Bocchetti e a Caserma Lolli Ghetti sono sommati per i cuochi.</li>
     <li>Il riquadro 3 riporta i turni scritti nel Piano di lavoro: il numero è quello delle presenze per servizio (a pranzo e a cena si contano separatamente) e le ore sono la somma dei loro turni. Gli autisti sono esclusi.</li>
     <li>Dove il Piano di lavoro offre un ASM in miglioria, è sommato al minimo (solo se il servizio ha pasti inseriti).</li>
@@ -275,48 +283,72 @@ function tabellaPasti(){
   $("pasti").innerHTML=h+"</tbody>";
 }
 
-function tabellaRis(){
-  /* una riga per figura, una colonna per servizio (come il riquadro 3) */
-  let h="<thead><tr><th class=day>Figura</th>"+P.map(([p,n])=>`<th class=start>${n}</th>`).join("")+"</tr></thead><tbody>";
-  visibili().forEach(([g,d])=>{
-    h+=FIG.map(([f,nome])=>`<tr><th class=day>${nome}</th>`+P.map(([p])=>
-      figure(p).some(x=>x[0]===f)?`<td id="c${d}${p}${f}" data-s="1"><span></span></td>`:`<td class="start off">—</td>`).join("")+"</tr>").join("");
+/* ---- durate dei turni e ore ---- */
+const STD={col:{asm:150},pra:{cuoco:240,aiuto:240,asm:180},cen:{cuoco:240,aiuto:240,asm:180}};
+/* durata di default per unità: dal Piano di lavoro della mensa per quel giorno, altrimenti da un altro giorno del Piano, altrimenti standard */
+function durDefault(p,f,d){
+  const r=(ORE[S.edrc]||[]).find(r=>r[0]===p&&r[1]===f);
+  if(r){
+    if(r[2][d]>0)return {m:Math.round(r[3][d]/r[2][d]),fonte:"piano"};
+    const j=r[2].findIndex(u=>u>0);
+    if(j>=0)return {m:Math.round(r[3][j]/r[2][j]),fonte:"altro"};
+  }
+  return {m:STD[p][f],fonte:"std"};
+}
+const parseDur=t=>{t=String(t??"").trim();if(!t)return null;
+  let m=t.match(/^(\d{1,2}):(\d{1,2})$/);if(m)return +m[1]*60+ +m[2];
+  const x=Number(t.replace(",","."));return isFinite(x)&&x>=0?Math.round(x*60):null;};
+const hmm=m=>`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`;
+function durata(p,f,d){const u=parseDur(D().v[`${d}.${p}.${f}.dur`]);return u===null?durDefault(p,f,d).m:u;}
+/* nucleo del controllo: unità e ore per servizio nel giorno scelto */
+function personale(){
+  const d=Number(S.giorno), cott=D().tipo==="cottura";
+  return P.map(([p,nome])=>{
+    const n=val(`${d}.${p}.n`), x=cott&&p!=="col"?val(`${d}.${p}.x`):0, r=calcola(D().tipo,p,n,x);
+    const m=r.asm===null?0:miglioria(S.edrc,p,d);
+    const fig={};let min=0;
+    figure(p).forEach(([f])=>{
+      const u=f==="asm"?(r.asm===null?null:r.asm+m):r[f];
+      if(u===null){fig[f]=null;return;}
+      const du=durata(p,f,d);fig[f]={u,du,min:u*du};min+=u*du;
+    });
+    return {p,nome,n,x,asmMin:r.asm,migl:m,fig,min};
   });
-  $("ris").innerHTML=h+"</tbody>";
+}
+function tabellaRis(){
+  const d=Number(S.giorno);
+  /* tabella delle durate, modificabili */
+  const fonti={piano:`dal Piano di lavoro (${G[d].toLowerCase()})`,altro:"dal Piano di lavoro di un altro giorno",std:"durata standard"};
+  $("dur").innerHTML="<thead><tr><th class=day>Figura</th>"+P.map(([p,n])=>`<th class=start>${n}</th>`).join("")+"</tr></thead><tbody>"+
+    FIG.map(([f,nome])=>`<tr><th class=day>${nome}</th>`+P.map(([p,n])=>{
+      if(!figure(p).some(x=>x[0]===f))return `<td class="start off">—</td>`;
+      const k=`${d}.${p}.${f}.dur`, def=durDefault(p,f,d), mod=(D().v[k]??"")!=="";
+      return `<td class="start${mod?" mod":""}"><input type=text inputmode=decimal data-k="${k}" placeholder="${hmm(def.m)}" value="${D().v[k]??""}" aria-label="Durata ${nome} ${n}"><span class=sub>${mod?"modificata":fonti[def.fonte]}</span></td>`;
+    }).join("")+"</tr>").join("")+"</tbody>";
+  $("durNota").textContent="Ore per unità in formato h:mm (es. 6:40) o in ore decimali (es. 6,5). Lascia vuoto per usare la durata indicata in grigio.";
   aggiorna();
 }
-
 function aggiorna(){
-  const mancanti=[], daCompilare=[];
+  const dati=personale(), sub=t=>`<span class=sub>${t}</span>`;
+  let h="<thead><tr><th class=day>Figura</th>"+P.map(([p,n])=>`<th class=start>${n}</th>`).join("")+"<th class=start>Totale giorno</th></tr></thead><tbody>";
   let servizi=0;
-  visibili().forEach(([g,d])=>P.forEach(([p,n])=>{
-    const r=calcola(D().tipo,p,val(`${d}.${p}.n`),val(`${d}.${p}.x`));
-    const extra=r.asm===null?0:miglioria(S.edrc,p,d), minAsm=r.asm;
-    if(extra) r.asm+=extra;
-    figure(p).forEach(([f,nome])=>{
-      const td=$(`c${d}${p}${f}`), req=r[f], k=`${d}.${p}.${f}`;
-      let cls=td.dataset.s==="1"?"start ":"";
-      cls+=req===null?"off":"num";
-      td.firstChild.textContent=req===null?"—":req;
-      if(f==="asm"&&extra){const n=document.createElement("small");n.className="sub";n.textContent=`${minAsm} min + ${extra} migl.`;td.firstChild.append(n);}
-      if(req!==null){
-        servizi++;
-        if(S.confronta&&req>0){
-          if((D().v[k]??"")==="") daCompilare.push(k);
-          else if(val(k)<req){cls+=" bad";mancanti.push(`${g} ${n.toLowerCase()}: ${nome} −${req-val(k)}`);}
-          else cls+=" ok";
-        }
-      }
-      td.className=cls;
-    });
-  }));
-  const e=$("esito");
-  e.style.color="";
-  if(!servizi) e.textContent="Inserisci il numero di pasti per vedere il personale necessario.";
-  else if(!S.confronta) e.textContent="";
-  else if(mancanti.length){e.style.color="var(--bad)";e.textContent=`Sotto il minimo: ${mancanti.join("; ")}.`+(daCompilare.length?` Ancora ${daCompilare.length} caselle da compilare.`:"");}
-  else if(daCompilare.length) e.textContent=`Controllo incompleto: ${daCompilare.length} caselle "presenti" da compilare.`;
-  else e.textContent="Personale presente conforme ai minimi in tutti i servizi del giorno.";
+  FIG.forEach(([f,nome])=>{
+    let tu=0,tm=0,any=false;
+    h+=`<tr><th class=day>${nome}</th>`+dati.map(s=>{
+      if(!(f in s.fig))return `<td class="start off">—</td>`;
+      const c=s.fig[f];
+      if(c===null)return `<td class="start off">—</td>`;
+      any=true;tu+=c.u;tm+=c.min;if(c.u)servizi++;
+      const extra=f==="asm"&&s.migl?sub(`${s.asmMin} min + ${s.migl} migl.`):"";
+      return `<td class="start num"><b>${c.u}</b>${extra}${sub(c.u?`${hmm(c.min)} h`:"—")}</td>`;
+    }).join("")+`<td class="start tot">${any?`<b>${tu}</b>${sub(`${hmm(tm)} h`)}`:"—"}</td></tr>`;
+  });
+  const tot=dati.reduce((a,s)=>a+s.min,0);
+  h+=`<tr class=tot><th class=day>Ore totali</th>`+dati.map(s=>`<td class=start>${s.min?hmm(s.min)+" h":"—"}</td>`).join("")+`<td class=start>${tot?hmm(tot)+" h":"—"}</td></tr></tbody>`;
+  $("ris").innerHTML=h;
+  const e=$("esito");e.style.color="";
+  e.textContent=servizi?"":"Inserisci il numero di pasti per vedere il personale necessario.";
+  document.querySelectorAll("#dur td.start").forEach(td=>{const i=td.querySelector("input");if(i){const mod=i.value!=="";td.classList.toggle("mod",mod);}});
 }
 
 document.addEventListener("input",ev=>{
@@ -379,14 +411,9 @@ $("svuota").onclick=e=>{
   conferma=false;b.textContent="Svuota questa mensa";D().v={};salva();tabellaPasti();tabellaRis();
 };
 $("copia").onclick=()=>{
-  const righe=[["EDRC",nomeMensa()],["Tipologia",$("tipo").selectedOptions[0].text],["Giorno","Servizio","Pasti","Pasti veicolati","Cuoco","Aiuto cuoco","ASM minimo","ASM miglioria","ASM totale"]];
-  visibili().forEach(([g,d])=>P.forEach(([p,n])=>{
-    const x=D().tipo==="cottura"&&p!=="col"?val(`${d}.${p}.x`):0, r=calcola(D().tipo,p,val(`${d}.${p}.n`),x);
-    righe.push([g,n,val(`${d}.${p}.n`),x,r.cuoco??"",r.aiuto??"",r.asm??"",r.asm===null?"":miglioria(S.edrc,p,d),r.asm===null?"":r.asm+miglioria(S.edrc,p,d)]);
-  }));
-  const o=oreGiorno();
-  if(o.length){righe.push([],["Piano di lavoro","Servizio","Figura","Unità","Ore (h:mm)"]);
-    o.forEach(r=>r.c.forEach(([n,m],i)=>{if(n)righe.push([G[S.giorno],P[i][1],r.nome,n,`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`]);}));}
+  const righe=[["EDRC",nomeMensa()],["Tipologia",$("tipo").selectedOptions[0].text],["Giorno",G[S.giorno]],[],["Servizio","Pasti","Pasti veicolati","Figura","Unità","Durata per unità (h:mm)","Ore (h:mm)"]];
+  personale().forEach(s=>FIG.forEach(([f,nome])=>{const c=s.fig[f];if(c)righe.push([s.nome,s.n,s.x,nome,c.u,hmm(c.du),hmm(c.min)]);}));
+  righe.push(["Totale giorno","","","","","",hmm(personale().reduce((a,s)=>a+s.min,0))]);
   const ok=()=>$("copiato").textContent="Copiata: incolla in Excel.";
   const no=()=>$("copiato").textContent="Copia non riuscita in questo browser.";
   try{navigator.clipboard.writeText(righe.map(r=>r.join("\t")).join("\n")).then(ok,no);}catch(e){no();}
@@ -402,25 +429,19 @@ function loadJsPDF(){
 loadJsPDF().catch(()=>{});
 const oggiTxt=()=>new Date().toLocaleDateString("it-IT");
 const nomeFile=()=>`Riepilogo_personale_${(nomeMensa()||"mensa").replace(/[^\wÀ-ÿ-]+/g,"_")}_${G[S.giorno]}_${oggiTxt().replace(/\//g,"-")}.pdf`;
-function datiGiorno(){
-  const d=Number(S.giorno), cott=D().tipo==="cottura";
-  return P.map(([p,nome])=>{
-    const n=val(`${d}.${p}.n`), x=cott&&p!=="col"?val(`${d}.${p}.x`):0, r=calcola(D().tipo,p,n,x);
-    const m=r.asm===null?0:miglioria(S.edrc,p,d);
-    return {nome,n,x,cuoco:r.cuoco,aiuto:r.aiuto,asm:r.asm,m,tot:r.asm===null?null:r.asm+m};
-  });
-}
 function tipoTxt(){
   const c=CAP[S.edrc], t=$("tipo").selectedOptions[0].text;
   return t+(c?(D().tipo===c.t?" (da allegato Lotto 13)":` (diversa dall'allegato: ${NOMI_TIPO[c.t]})`):"");
 }
 function testoBreve(){
-  const L=[`Riepilogo personale minimo – ${nomeMensa()} – ${G[S.giorno]}`,`Tipologia: ${tipoTxt()}`];
-  datiGiorno().forEach(r=>{
-    if(!r.n&&!r.x)return;
-    const p=[];if(r.cuoco!==null)p.push(`cuoco ${r.cuoco}`,`aiuto cuoco ${r.aiuto}`);if(r.tot!==null)p.push(`ASM ${r.tot}`);
-    L.push(`• ${r.nome}: ${r.n} pasti${r.x?` + ${r.x} veicolati`:""} → ${p.join(", ")||"—"}`);
+  const dati=personale(), nomi={cuoco:"cuoco",aiuto:"aiuto cuoco",asm:"ASM"};
+  const L=[`Riepilogo personale – ${nomeMensa()} – ${G[S.giorno]}`,`Tipologia: ${tipoTxt()}`];
+  dati.forEach(s=>{
+    if(!s.n&&!s.x)return;
+    const p=Object.entries(s.fig).filter(([,c])=>c).map(([f,c])=>`${nomi[f]} ${c.u}`);
+    L.push(`• ${s.nome}: ${s.n} pasti${s.x?` + ${s.x} veicolati`:""} → ${p.join(", ")} – ore ${hmm(s.min)}`);
   });
+  L.push(`Ore totali del giorno: ${hmm(dati.reduce((a,s)=>a+s.min,0))}`);
   return L.join("\n");
 }
 function creaPDF(){
@@ -437,44 +458,45 @@ function creaPDF(){
   [["EDRC / mensa",nomeMensa()],["Tipologia di servizio",tipoTxt()],["Giorno",G[S.giorno]],["Data del riepilogo",oggiTxt()]].forEach(([k,v])=>{
     t(M,y,k,{s:9,c:MUT});const lines=doc.splitTextToSize(v,CW-48);t(M+48,y,lines,{b:1,s:10.5});y+=6*lines.length;
   });
-  /* tabella personale */
-  y+=4;t(M,y,"Personale minimo richiesto",{b:1,s:12,c:BLU});y+=4;
-  const cott=D().tipo==="cottura";
-  const cols=cott?[["Servizio",30],["Pasti",19],["Veicolati",21],["Cuoco",18],["Aiuto cuoco",24],["ASM minimo",24],["ASM migl.",20],["ASM totale",26]]
-                 :[["Servizio",34],["Pasti",24],["Cuoco",22],["Aiuto cuoco",28],["ASM minimo",26],["ASM migl.",22],["ASM totale",26]];
-  const scale=CW/cols.reduce((a,c)=>a+c[1],0); cols.forEach(c=>c[1]*=scale);
-  const riga=(vals,h,head)=>{
+  /* tabella personale e ore */
+  const dati=personale(), cott=D().tipo==="cottura";
+  y+=4;t(M,y,"Personale necessario e ore",{b:1,s:12,c:BLU});y+=4;
+  const cols=[["",44],["Colazione",33],["Pranzo",33],["Cena",33],["Totale giorno",39]];
+  const sc=CW/cols.reduce((a,c)=>a+c[1],0);cols.forEach(c=>c[1]*=sc);
+  const riga=(vals,h,o={})=>{
     let x=M;
-    if(head){doc.setFillColor(...BLU);doc.rect(M,y,CW,h,"F");}
+    if(o.head){doc.setFillColor(...BLU);doc.rect(M,y,CW,h,"F");}
+    if(o.tot){doc.setFillColor(242,245,249);doc.rect(M,y,CW,h,"F");}
     vals.forEach((v,i)=>{
       const w=cols[i][1];
-      if(!head){doc.setDrawColor(...LIN);doc.rect(x,y,w,h);}
-      t(i?x+w/2:x+2.5,y+h/2+1.4,v,{b:head||i===cols.length-1,s:head?8.5:10,c:head?[255,255,255]:INK,a:i?"center":undefined});
+      if(!o.head){doc.setDrawColor(...LIN);doc.rect(x,y,w,h);}
+      const lines=Array.isArray(v)?v:[v];
+      if(o.head)t(i?x+w/2:x+2.5,y+h/2+1.4,lines[0],{b:1,s:8.5,c:[255,255,255],a:i?"center":undefined});
+      else if(i===0)t(x+2.5,y+h/2+1.4,lines[0],{b:1,s:10});
+      else{
+        t(x+w/2,y+(lines.length>1?h/2-0.6:h/2+1.4),lines[0],{b:1,s:o.tot?10:11,a:"center"});
+        if(lines[1])t(x+w/2,y+h/2+3.6,lines[1],{s:8,c:MUT,a:"center"});
+      }
       x+=w;
     });
     y+=h;
   };
-  riga(cols.map(c=>c[0]),8,true);
-  const f=v=>v===null?"—":String(v);
-  datiGiorno().forEach(r=>riga(cott?[r.nome,String(r.n),r.nome==="Colazione"?"—":String(r.x),f(r.cuoco),f(r.aiuto),f(r.asm),r.tot===null?"—":String(r.m),f(r.tot)]
-                                 :[r.nome,String(r.n),f(r.cuoco),f(r.aiuto),f(r.asm),r.tot===null?"—":String(r.m),f(r.tot)],8));
-  /* piano di lavoro */
-  const o=oreGiorno();
-  if(o.length){
-    y+=10;t(M,y,"Unità e ore offerte nel Piano di lavoro",{b:1,s:12,c:BLU});y+=4;
-    const c2=[["Figura",46],["Colazione",34],["Pranzo",34],["Cena",34],["Totale giorno",34]];
-    const sc=CW/c2.reduce((a,c)=>a+c[1],0);c2.forEach(c=>c[1]*=sc);
-    const riga2=(vals,h,head)=>{let x=M;if(head){doc.setFillColor(...BLU);doc.rect(M,y,CW,h,"F");}
-      vals.forEach((v,i)=>{const w=c2[i][1];if(!head){doc.setDrawColor(...LIN);doc.rect(x,y,w,h);}
-        t(i?x+w/2:x+2.5,y+h/2+1.4,v,{b:head,s:head?8.5:9.5,c:head?[255,255,255]:INK,a:i?"center":undefined});x+=w;});y+=h;};
-    const cel=([n,m])=>n?`${n} (${oreTxt(m)})`:"—";
-    riga2(c2.map(c=>c[0]),8,true);
-    o.forEach(r=>riga2([r.nome,...r.c.map(cel),cel(r.tot)],7.5));
-  }
+  riga(["Figura","Colazione","Pranzo","Cena","Totale giorno"],8,{head:1});
+  riga(["Pasti",...dati.map(s=>s.x?[String(s.n),`+ ${s.x} veicolati`]:String(s.n)),String(dati.reduce((a,s)=>a+s.n+s.x,0))],cott?11:8);
+  FIG.forEach(([f,nome])=>{
+    let tu=0,tm=0,any=false;
+    const cel=dati.map(s=>{const c=s.fig[f];if(!c)return "—";any=true;tu+=c.u;tm+=c.min;
+      return [String(c.u),c.u?`${hmm(c.min)} h`+(f==="asm"&&s.migl?` (incl. ${s.migl} migl.)`:""):""];});
+    riga([nome,...cel,any?[String(tu),`${hmm(tm)} h`]:"—"],11);
+  });
+  const tot=dati.reduce((a,s)=>a+s.min,0);
+  riga(["Ore totali",...dati.map(s=>s.min?`${hmm(s.min)} h`:"—"),tot?`${hmm(tot)} h`:"—"],9,{tot:1});
   /* note */
-  y+=10;
-  const note=["Valori minimi in compresenza per l'intero servizio: non sono ore né teste in organico e non comprendono sostituzioni, autisti o migliorie.",
-    "Gli scaglioni del Capitolato si riferiscono alla forza presunta dal lunedì al giovedì, esclusi luglio e agosto."];
+  y+=8;
+  const nomiF={cuoco:"cuoco",aiuto:"aiuto cuoco",asm:"ASM"};
+  const durTxt=dati.map(s=>{const p=Object.entries(s.fig).filter(([,c])=>c&&c.u).map(([f,c])=>`${nomiF[f]} ${hmm(c.du)}`);return p.length?`${s.nome.toLowerCase()}: ${p.join(", ")}`:null;}).filter(Boolean).join("; ");
+  const note=["Unità minime in compresenza secondo le Tabelle a.1/a.2, calcolate sui pasti effettivamente prodotti nel giorno; ore = unità × durata del turno per unità."];
+  if(durTxt)note.push(`Durata del turno per unità (h:mm) – ${durTxt}.`);
   if(cott)note.push("Centro di cottura A.D.: cuochi calcolati su pasti propri + veicolati; ASM sui soli pasti della mensa.");
   if(D().tipo==="riceve")note.push("Mensa che riceve i pasti: tabella a.2, solo ASM; cuochi e aiuti si contano al centro di cottura.");
   note.forEach(n=>{const l=doc.splitTextToSize("• "+n,CW);t(M,y,l,{s:8.5,c:MUT});y+=4.2*l.length;});
