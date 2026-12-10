@@ -23,6 +23,7 @@ p{margin:0;color:var(--muted)}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px}
 .controls{display:flex;flex-wrap:wrap;gap:14px;align-items:end}
 select#edrc{max-width:min(420px,100%)}
+#tipoNota{max-width:340px;white-space:normal}#tipoNota.warn{color:var(--bad);font-weight:600}
 [hidden]{display:none!important}
 label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
 input,select,button{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
@@ -68,6 +69,7 @@ ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
       <option value="cottura">Veicolato: centro di cottura dell'A.D.</option>
       <option value="riceve">Veicolato: mensa che riceve i pasti</option>
     </select>
+    <span id="tipoNota" class="sub"></span>
   </label>
   <label>Giorno
     <select id="giorno"></select>
@@ -82,6 +84,7 @@ ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
   <div class="row">
     <button type="button" id="copiaFer">Copia questo giorno su lunedì-giovedì</button>
     <button type="button" id="copiaTutti">Copia questo giorno su tutta la settimana</button>
+    <button type="button" id="carica">Carica la forza presunta dall'allegato</button>
     <button type="button" id="svuota">Svuota questa mensa</button><span id="copiatoGiorni" class="sub" aria-live="polite"></span>
   </div>
 </section>
@@ -111,6 +114,7 @@ ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
     <li>"Aiuto cuoco" corrisponde al <b>secondo cuoco</b> del Capitolato; "ASM" all'assistente mensa.</li>
     <li>Sono <b>minimi in compresenza</b> per l'intero servizio: non sono ore, né teste in organico, e non comprendono sostituzioni, autisti o migliorie offerte in gara.</li>
     <li>La colazione prevede solo ASM.</li>
+    <li>Tipologia di servizio e pasti di partenza provengono dall'allegato Lotto 13 (esigenze di vettovagliamento 2026): lunedì-giovedì, venerdì, sabato e festivi, esclusi luglio e agosto, con razione ordinaria, media e pesante sommate. Il 13° Rgt. Humint e il 41° Rgt. IMINT, a catering completo, sono anche centri di cottura A.D.: i pasti veicolati a Caserma Bocchetti e a Caserma Lolli Ghetti sono sommati per i cuochi.</li>
     <li>Il riquadro 3 riporta i turni scritti nel Piano di lavoro: il numero è quello delle presenze per servizio (a pranzo e a cena si contano separatamente) e le ore sono la somma dei loro turni. Gli autisti sono esclusi.</li>
     <li>Dove il Piano di lavoro offre un ASM in miglioria, è sommato al minimo (solo se il servizio ha pasti inseriti) e il controllo del personale presente usa il totale.</li>
     <li>Il Capitolato riferisce gli scaglioni alla forza presunta dal lunedì al giovedì (esclusi luglio e agosto). Qui ogni giorno è calcolato sui pasti inseriti per quel giorno: verificare con il DEC come trattare venerdì, sabato e domenica.</li>
@@ -139,6 +143,9 @@ function calcola(tipo,pasto,n,veic){
 }
 
 const EDRC=["11° Reggimento Trasmissioni - Caserma D'Avanzo","13° Reggimento Humint - Caserma Santa Barbara","17° Reggimento Artiglieria Controaerei Sforzesca - Caserma Santa Barbara","17° Reggimento Artiglieria Controaerei Sforzesca - Poligono di Foce Verde","17° Stormo Incursori","1° Reggimento Sostegno AVES Idra - Aeroporto O. Savini","2° Reparto Genio A.M. - Ciampino","3° Reggimento Supporto Targeting Bondone - Caserma Lolli Ghetti","41° Reggimento IMINT Cordenons - Caserma Simoni","4ª Brigata Telecomunicazioni - Mensa Sottufficiali (pad. 121)","4ª Brigata Telecomunicazioni - Mensa Unica (pad. 68)","60° Stormo","70° Stormo","72° Stormo","7° Reggimento Difesa CBRN Cremona - Caserma Piave","Centro Militare di Equitazione - Caserma Millevoi","Centro Militare di Equitazione - Villa di Montemaggiore","Centro Polifunzionale di Sperimentazione","Centro Sportivo Remiero M.M. (MARIREMO Sabaudia)","Centro Tecnico Rifornimenti","Comando Aeroporto Vigna di Valle","Comando Artiglieria - Caserma Romano","Comando per la Validazione e Innovazione dell'Esercito - Caserma Giorgi","Divisione Aerea di Sperimentazione - Mensa Marescialli","Marintendenza Roma","Policlinico Militare - Lungodegenza - Caserma Bocchetti","S.M.D. II R.I.S. - Distaccamento Pontegaleria","Scuola di Fanteria - Mensa Monti"];
+/* Allegato Lotto 13 (esigenze vettovagliamento 2026): tipo di servizio e forza giornaliera presunta, escluso luglio e agosto.
+   f = [lun-gio, venerdì, sabato e festivi] x [colazione, pranzo, cena]; v = mensa a cui veicola; da = centro di cottura che la rifornisce */
+const CAP={"Centro Tecnico Rifornimenti": {"t": "completo", "a": "catering completo", "f": [[30, 133, 30], [30, 53, 25], [30, 38, 25]]}, "4ª Brigata Telecomunicazioni - Mensa Sottufficiali (pad. 121)": {"t": "completo", "a": "catering completo", "f": [[20, 340, 25], [0, 0, 0], [0, 0, 0]]}, "4ª Brigata Telecomunicazioni - Mensa Unica (pad. 68)": {"t": "completo", "a": "catering completo", "f": [[0, 0, 0], [17, 25, 17], [17, 20, 17]]}, "60° Stormo": {"t": "completo", "a": "catering completo", "f": [[6, 255, 28], [3, 41, 22], [1, 11, 10]]}, "17° Stormo Incursori": {"t": "completo", "a": "catering completo", "f": [[29, 239, 95], [7, 156, 73], [13, 136, 136]]}, "Divisione Aerea di Sperimentazione - Mensa Marescialli": {"t": "completo", "a": "catering completo", "f": [[15, 1000, 170], [15, 230, 80], [15, 90, 60]]}, "70° Stormo": {"t": "ristorazione", "a": "ristorazione", "f": [[100, 320, 100], [100, 160, 100], [100, 100, 100]]}, "72° Stormo": {"t": "ristorazione", "a": "ristorazione", "f": [[9, 250, 50], [9, 60, 20], [9, 20, 20]]}, "2° Reparto Genio A.M. - Ciampino": {"t": "ristorazione", "a": "ristorazione", "f": [[0, 120, 0], [0, 46, 0], [0, 0, 0]]}, "Comando Aeroporto Vigna di Valle": {"t": "ristorazione", "a": "ristorazione", "f": [[5, 160, 20], [5, 50, 15], [5, 20, 12]]}, "13° Reggimento Humint - Caserma Santa Barbara": {"t": "cottura", "a": "catering completo", "f": [[12, 330, 15], [12, 25, 10], [10, 10, 10]], "v": "Policlinico Militare - Lungodegenza - Caserma Bocchetti"}, "41° Reggimento IMINT Cordenons - Caserma Simoni": {"t": "cottura", "a": "catering completo", "f": [[3, 146, 24], [3, 17, 9], [0, 9, 8]], "v": "3° Reggimento Supporto Targeting Bondone - Caserma Lolli Ghetti"}, "Scuola di Fanteria - Mensa Monti": {"t": "completo", "a": "catering completo", "f": [[676, 1172, 425], [678, 447, 172], [228, 242, 121]]}, "Comando per la Validazione e Innovazione dell'Esercito - Caserma Giorgi": {"t": "completo", "a": "catering completo", "f": [[5, 210, 35], [5, 35, 5], [5, 5, 5]]}, "1° Reggimento Sostegno AVES Idra - Aeroporto O. Savini": {"t": "completo", "a": "catering completo", "f": [[6, 125, 6], [6, 18, 6], [6, 6, 6]]}, "Centro Polifunzionale di Sperimentazione": {"t": "completo", "a": "catering completo", "f": [[0, 140, 0], [0, 0, 0], [0, 0, 0]]}, "Centro Militare di Equitazione - Caserma Millevoi": {"t": "riceve", "a": "catering veicolato", "f": [[50, 160, 50], [50, 80, 25], [20, 30, 15]], "cc": "O.E"}, "Centro Militare di Equitazione - Villa di Montemaggiore": {"t": "riceve", "a": "catering veicolato", "f": [[0, 45, 0], [0, 0, 0], [0, 0, 0]], "cc": "O.E"}, "11° Reggimento Trasmissioni - Caserma D'Avanzo": {"t": "riceve", "a": "catering veicolato", "f": [[38, 228, 45], [33, 58, 40], [33, 58, 30]], "cc": "O.E"}, "3° Reggimento Supporto Targeting Bondone - Caserma Lolli Ghetti": {"t": "riceve", "a": "catering veicolato", "f": [[5, 100, 20], [5, 10, 10], [5, 10, 10]], "cc": "A.D", "da": "41° Reggimento IMINT Cordenons - Caserma Simoni"}, "17° Reggimento Artiglieria Controaerei Sforzesca - Poligono di Foce Verde": {"t": "riceve", "a": "catering veicolato", "f": [[40, 40, 40], [20, 20, 20], [10, 10, 10]], "cc": "O.E"}, "Policlinico Militare - Lungodegenza - Caserma Bocchetti": {"t": "riceve", "a": "catering veicolato", "f": [[5, 25, 5], [5, 10, 5], [5, 5, 5]], "cc": "A.D", "da": "13° Reggimento Humint - Caserma Santa Barbara"}, "17° Reggimento Artiglieria Controaerei Sforzesca - Caserma Santa Barbara": {"t": "ristorazione", "a": "ristorazione", "f": [[5, 520, 80], [5, 70, 30], [5, 30, 30]]}, "7° Reggimento Difesa CBRN Cremona - Caserma Piave": {"t": "ristorazione", "a": "ristorazione", "f": [[7, 300, 90], [7, 60, 30], [7, 20, 20]]}, "Comando Artiglieria - Caserma Romano": {"t": "ristorazione", "a": "ristorazione", "f": [[15, 480, 111], [12, 116, 43], [8, 52, 40]]}, "Marintendenza Roma": {"t": "completo", "a": "catering completo", "f": [[12, 57, 19], [13, 38, 17], [11, 27, 16]]}, "Centro Sportivo Remiero M.M. (MARIREMO Sabaudia)": {"t": "completo", "a": "catering completo", "f": [[9, 35, 5], [9, 9, 5], [9, 9, 5]]}, "S.M.D. II R.I.S. - Distaccamento Pontegaleria": {"t": "completo", "a": "catering completo", "f": [[20, 550, 30], [20, 100, 25], [20, 30, 30]]}};
 /* ASM in miglioria dal Piano di lavoro (criterio 1.B): [mensa, pasto, ultimo giorno (3=giovedì, 4=venerdì)] */
 const MIGL=[
 ["4ª Brigata Telecomunicazioni - Mensa Sottufficiali (pad. 121)","pra",3],
@@ -183,7 +190,21 @@ try{const x=JSON.parse(localStorage.getItem(KEY));
 }catch(e){}
 if(!S.giorno)S.giorno="0";
 /* ogni mensa conserva i propri numeri */
-const D=()=>S.dati[S.edrc]||(S.dati[S.edrc]={tipo:"completo",v:{}});
+const capTipo=()=>(CAP[S.edrc]||{}).t||"completo";
+const D=()=>{let d=S.dati[S.edrc];
+  if(!d){d=S.dati[S.edrc]={tipo:capTipo(),v:{},man:false};if(CAP[S.edrc])caricaForza(d);}
+  if(d.man===undefined){d.man=false;if(CAP[S.edrc])d.tipo=capTipo();} /* dati salvati prima del collegamento all'allegato */
+  return d;};
+function caricaForza(d){
+  const c=CAP[S.edrc];if(!c)return;
+  const vc=c.v?CAP[c.v]:null, grp=[0,0,0,0,1,2,2];
+  d.v={};
+  grp.forEach((g,day)=>P.forEach(([p],k)=>{
+    d.v[`${day}.${p}.n`]=String(c.f[g][k]);
+    if(vc&&p!=="col")d.v[`${day}.${p}.x`]=String(vc.f[g][k]);
+  }));
+  d.caricato=true;
+}
 const visibili=()=>[[G[S.giorno],Number(S.giorno)]];
 const nomeMensa=()=>S.edrc==="__altro"?S.altro:S.edrc;
 const salva=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
@@ -198,7 +219,7 @@ cottura:"Per pranzo e cena: sopra i pasti della mensa del centro di cottura, sot
 riceve:"Inserisci i pasti consegnati a questa mensa. Cuochi e aiuti si contano al centro di cottura."};
 
 function tabellaPasti(){
-  $("aiutoTipo").textContent=AIUTI[D().tipo];
+  $("aiutoTipo").textContent=AIUTI[D().tipo]+(CAP[S.edrc]?" Alla prima apertura i pasti sono presi dalla forza presunta dell'allegato Lotto 13 (escluso luglio e agosto).":"");
   let h="<thead><tr><th class=day>Giorno</th>"+P.map(p=>`<th class=start>${p[1]}</th>`).join("")+"</tr></thead><tbody>";
   const campo=(k,lab)=>`<input type=number min=0 step=1 inputmode=numeric data-k="${k}" value="${D().v[k]??""}" aria-label="${lab}">`;
   visibili().forEach(([g,d])=>{
@@ -270,13 +291,24 @@ function elencoMigl(){
   const avviso={"7° Reggimento Difesa CBRN Cremona - Caserma Piave":"cena lun-gio","Centro Sportivo Remiero M.M. (MARIREMO Sabaudia)":"pranzo lun-gio","Comando per la Validazione e Innovazione dell'Esercito - Caserma Giorgi":"pranzo del venerdì"}[S.edrc];
   if(avviso) $("notaMigl").textContent+=` Da chiarire: nel Piano, a ${avviso}, è offerto 1 ASM contro 2 indicati come richiesti.`;
 }
+const NOMI_TIPO={completo:"Catering completo",ristorazione:"Ristorazione",cottura:"Veicolato: centro di cottura dell'A.D.",riceve:"Veicolato: mensa che riceve i pasti"};
+function notaTipo(){
+  const c=CAP[S.edrc], n=$("tipoNota");n.className="sub";
+  if(!c){n.textContent="";return;}
+  let t=`Da allegato Lotto 13: ${c.a}`;
+  if(c.v)t+=`, centro di cottura A.D. che veicola i pasti a ${c.v}`;
+  else if(c.da)t+=`, pasti da ${c.da} (centro di cottura A.D.)`;
+  else if(c.cc)t+=`, centro di cottura dell'${c.cc}`;
+  if(D().tipo!==c.t){n.className="sub warn";t=`Diversa dall'allegato, che prevede: ${NOMI_TIPO[c.t]}`;}
+  n.textContent=t+".";
+}
 function mostra(){
-  elencoMigl();tabellaOre();
+  elencoMigl();tabellaOre();notaTipo();
   $("tipo").value=D().tipo;$("altroBox").hidden=S.edrc!=="__altro";
   $("copiatoGiorni").textContent="";
   tabellaPasti();tabellaRis();$("copiato").textContent="";
 }
-$("tipo").onchange=e=>{D().tipo=e.target.value;salva();mostra();};
+$("tipo").onchange=e=>{D().tipo=e.target.value;D().man=!!CAP[S.edrc]&&e.target.value!==capTipo();salva();mostra();};
 $("edrc").onchange=e=>{S.edrc=e.target.value;salva();mostra();};
 $("giorno").onchange=e=>{S.giorno=e.target.value;salva();mostra();};
 $("confronta").onchange=e=>{S.confronta=e.target.checked;salva();tabellaRis();};
@@ -288,6 +320,15 @@ function copiaGiorno(fino){
 }
 $("copiaFer").onclick=()=>copiaGiorno(3);
 $("copiaTutti").onclick=()=>copiaGiorno(6);
+let confCar=false;
+$("carica").onclick=e=>{
+  const b=e.target, pieno=Object.values(D().v).some(x=>x!==""&&x!=null);
+  if(!CAP[S.edrc]){$("copiatoGiorni").textContent="Questa mensa non è nell'allegato.";return;}
+  if(pieno&&!confCar){confCar=true;b.textContent="Premi ancora: sostituisce i pasti inseriti";setTimeout(()=>{confCar=false;b.textContent="Carica la forza presunta dall'allegato";},3000);return;}
+  confCar=false;b.textContent="Carica la forza presunta dall'allegato";
+  caricaForza(D());salva();mostra();
+  $("copiatoGiorni").textContent="Pasti caricati dall'allegato (escluso luglio e agosto).";
+};
 let conferma=false;
 $("svuota").onclick=e=>{
   const b=e.target;
