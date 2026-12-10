@@ -53,6 +53,31 @@ td .have{display:block;width:52px;margin:3px auto 0;font-size:13px;padding:2px 4
 #esito{margin-top:10px;font-weight:600}
 ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.controls label{max-width:100%}select{max-width:100%}
+summary{cursor:pointer;color:var(--accent);font-weight:600;padding:6px 0}
+#comeDet summary{list-style:none}#comeDet summary::-webkit-details-marker{display:none}
+#comeDet summary h2{display:inline;margin:0}#comeDet summary h2::after{content:" ▾";font-size:13px}
+#comeDet[open] summary h2::after{content:" ▴"}#comeDet ul{margin-top:8px}
+@media (max-width:600px){
+  body{font-size:15px}
+  header .in{padding:10px 12px;gap:10px;flex-wrap:nowrap;align-items:center}
+  header img{height:38px}header .logo{padding:4px 6px}
+  header h1{font-size:18px;line-height:1.2}header p{font-size:12px}
+  main{padding:4px 10px 32px}
+  section{padding:12px;margin-top:12px}
+  .controls{gap:10px}.controls label{width:100%}
+  .controls select{width:100%;min-height:44px}
+  #tipoNota{max-width:none}
+  input,select,button{font-size:16px}
+  td input{width:68px;min-height:40px}
+  button{min-height:44px}
+  .row button{flex:1 1 100%}
+  th,td{padding:5px 3px}
+  thead th{white-space:normal;font-size:12px}
+  #ore td,#ore th{font-size:12.5px}
+  #ore .sub{font-size:10.5px}
+  th.day{font-size:13px;white-space:normal}
+}
 a.btn{display:inline-block;text-decoration:none;border:1px solid var(--accent);color:var(--accent);font-weight:600;border-radius:6px;padding:6px 10px}
 a.btn:hover,button.pri:hover{background:var(--accent);color:var(--card)}
 button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
@@ -112,11 +137,11 @@ button.wa{background:#1f8f4e;border-color:#1f8f4e;color:#fff}button.wa:hover{bac
 <section>
   <h2>ASM in miglioria (Piano di lavoro, criterio 1.B)</h2>
   <p id="notaMigl"></p>
-  <div class="scroll"><table id="migl"></table></div>
+  <details id="miglDet"><summary>Elenco completo delle migliorie</summary><div class="scroll"><table id="migl"></table></div></details>
 </section>
 
 <section>
-  <h2>Come viene calcolato</h2>
+  <details id="comeDet"><summary><h2>Come viene calcolato</h2></summary>
   <ul>
     <li>"Aiuto cuoco" corrisponde al <b>secondo cuoco</b> del Capitolato; "ASM" all'assistente mensa.</li>
     <li>Sono <b>minimi in compresenza</b> per l'intero servizio: non sono ore, né teste in organico, e non comprendono sostituzioni, autisti o migliorie offerte in gara.</li>
@@ -127,7 +152,7 @@ button.wa{background:#1f8f4e;border-color:#1f8f4e;color:#fff}button.wa:hover{bac
     <li>Il Capitolato riferisce gli scaglioni alla forza presunta dal lunedì al giovedì (esclusi luglio e agosto). Qui ogni giorno è calcolato sui pasti inseriti per quel giorno: verificare con il DEC come trattare venerdì, sabato e domenica.</li>
     <li>La tabella a.1 indica "Oltre 1000": lo scaglione è applicato da 1000 pasti in su.</li>
     <li>Veicolato da centro di cottura A.D.: cuochi calcolati sulla somma dei pasti propri e veicolati; ASM sui soli pasti della mensa (a.1). La mensa che riceve usa la tabella a.2 (solo ASM).</li>
-  </ul>
+  </ul></details>
 </section>
 
 <section id="riepilogo">
@@ -251,13 +276,11 @@ function tabellaPasti(){
 }
 
 function tabellaRis(){
-  let h="<thead><tr><th class=day rowspan=2>Giorno</th>"+P.map(([p,n])=>`<th class=start colspan=${figure(p).length}>${n}</th>`).join("")+"</tr><tr>"+
-    P.map(([p])=>figure(p).map((f,i)=>`<th${i?"":" class=start"}>${f[1]}</th>`).join("")).join("")+"</tr></thead><tbody>";
+  /* una riga per figura, una colonna per servizio (come il riquadro 3) */
+  let h="<thead><tr><th class=day>Figura</th>"+P.map(([p,n])=>`<th class=start>${n}</th>`).join("")+"</tr></thead><tbody>";
   visibili().forEach(([g,d])=>{
-    h+=`<tr><th class=day>${g}</th>`+P.map(([p,n])=>figure(p).map((f,i)=>{
-      const k=`${d}.${p}.${f[0]}`;
-      const campo=S.confronta?`<input class=have type=number min=0 data-k="${k}" value="${D().v[k]??""}" aria-label="Presenti ${f[1]} ${n} ${g}">`:"";
-      return `<td id="c${d}${p}${f[0]}" data-s="${i?0:1}"><span></span>${campo}</td>`;}).join("")).join("")+"</tr>";
+    h+=FIG.map(([f,nome])=>`<tr><th class=day>${nome}</th>`+P.map(([p])=>
+      figure(p).some(x=>x[0]===f)?`<td id="c${d}${p}${f}" data-s="1"><span></span></td>`:`<td class="start off">—</td>`).join("")+"</tr>").join("");
   });
   $("ris").innerHTML=h+"</tbody>";
   aggiorna();
@@ -306,7 +329,8 @@ function elencoMigl(){
   $("migl").innerHTML="<thead><tr><th class=day>Mensa</th><th>Servizio</th><th>Giorni</th><th>ASM in più</th></tr></thead><tbody>"+
     MIGL.map(([m,p,f])=>`<tr${m===S.edrc?" class=sel":""}><th class=day>${m}</th><td>${nomi[p]}</td><td>${f===4?"lun-ven":"lun-gio"}</td><td>+1</td></tr>`).join("")+"</tbody>";
   const n=MIGL.filter(m=>m[0]===S.edrc).length;
-  $("notaMigl").textContent=!S.edrc?"Scegli la mensa per applicarle al calcolo.":n?"Le righe evidenziate sono applicate alla mensa scelta.":"Nessuna miglioria per la mensa scelta.";
+  const mie=MIGL.filter(m=>m[0]===S.edrc).map(([,p,f])=>`${nomi[p].toLowerCase()} ${f===4?"lun-ven":"lun-gio"}`).join(", ");
+  $("notaMigl").textContent=!S.edrc?"Scegli la mensa per applicarle al calcolo.":n?`Applicata alla mensa scelta: +1 ASM a ${mie} (evidenziata nell'elenco).`:"Nessuna miglioria per la mensa scelta.";
   const avviso={"7° Reggimento Difesa CBRN Cremona - Caserma Piave":"cena lun-gio","Centro Sportivo Remiero M.M. (MARIREMO Sabaudia)":"pranzo lun-gio","Comando per la Validazione e Innovazione dell'Esercito - Caserma Giorgi":"pranzo del venerdì"}[S.edrc];
   if(avviso) $("notaMigl").textContent+=` Da chiarire: nel Piano, a ${avviso}, è offerto 1 ASM contro 2 indicati come richiesti.`;
 }
@@ -486,6 +510,7 @@ const opt=(sel,v,t)=>$(sel).add(new Option(t,v));
 opt("edrc","","Scegli la mensa…");EDRC.forEach(n=>opt("edrc",n,n));opt("edrc","__altro","Altra mensa…");
 G.forEach((g,d)=>opt("giorno",String(d),g));
 $("edrc").value=S.edrc;$("giorno").value=S.giorno;$("altro").value=S.altro;
+if(innerWidth>700)$("comeDet").open=true;
 mostra();
 </script>
 </body>
