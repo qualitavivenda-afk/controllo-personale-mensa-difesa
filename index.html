@@ -53,14 +53,13 @@ td .have{display:block;width:52px;margin:3px auto 0;font-size:13px;padding:2px 4
 #esito{margin-top:10px;font-weight:600}
 ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
-#riepTxt{width:100%;margin-top:10px;font:13.5px/1.45 ui-monospace,Consolas,monospace;resize:vertical}
 a.btn{display:inline-block;text-decoration:none;border:1px solid var(--accent);color:var(--accent);font-weight:600;border-radius:6px;padding:6px 10px}
 a.btn:hover,button.pri:hover{background:var(--accent);color:var(--card)}
 button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
 :root[data-theme="dark"] button.pri{color:#0c1524}
 @media (prefers-color-scheme:dark){button.pri{color:#0c1524}}
 :root[data-theme="light"] button.pri{color:#fff}
-a.btn.wa{background:#1f8f4e;border-color:#1f8f4e;color:#fff}a.btn.wa:hover{background:#17703d}
+button.wa{background:#1f8f4e;border-color:#1f8f4e;color:#fff}button.wa:hover{background:#17703d;color:#fff}
 </style>
 </head>
 <body>
@@ -132,16 +131,13 @@ a.btn.wa{background:#1f8f4e;border-color:#1f8f4e;color:#fff}a.btn.wa:hover{backg
 </section>
 
 <section id="riepilogo">
-  <h2>Riepilogo</h2>
-  <p>Prepara il riepilogo settimanale della mensa scelta e invialo per e-mail o con WhatsApp.</p>
-  <div class="row"><button type="button" id="faiRiep" class="pri">Prepara il riepilogo</button><span id="riepAvviso" class="sub" aria-live="polite"></span></div>
-  <div id="riepBox" hidden>
-    <textarea id="riepTxt" rows="14" aria-label="Testo del riepilogo"></textarea>
-    <div class="row">
-      <a class="btn wa" id="inviaWa" target="_blank" rel="noopener">Invia con WhatsApp</a>
-      <a class="btn" id="inviaMail" target="_blank" rel="noopener">Invia per e-mail</a>
-      <button type="button" id="copiaRiep">Copia il testo</button><span id="riepEsito" class="sub" aria-live="polite"></span>
-    </div>
+  <h2>Riepilogo del giorno</h2>
+  <p id="riepNota">Crea il PDF del giorno controllato e invialo con WhatsApp o per e-mail.</p>
+  <div class="row">
+    <button type="button" id="pdfSalva" class="pri">Salva PDF</button>
+    <button type="button" id="pdfWa" class="wa">Invia con WhatsApp</button>
+    <button type="button" id="pdfMail">Invia per e-mail</button>
+    <span id="riepEsito" class="sub" aria-live="polite"></span>
   </div>
 </section>
 </main>
@@ -330,7 +326,7 @@ function mostra(){
   $("tipo").value=D().tipo;$("altroBox").hidden=S.edrc!=="__altro";
   $("copiatoGiorni").textContent="";
   tabellaPasti();tabellaRis();$("copiato").textContent="";
-  $("riepBox").hidden=true;$("riepAvviso").textContent="";
+  $("riepEsito").textContent="";
 }
 $("tipo").onchange=e=>{D().tipo=e.target.value;D().man=!!CAP[S.edrc]&&e.target.value!==capTipo();salva();mostra();};
 $("edrc").onchange=e=>{S.edrc=e.target.value;salva();mostra();};
@@ -371,48 +367,121 @@ $("copia").onclick=()=>{
   const no=()=>$("copiato").textContent="Copia non riuscita in questo browser.";
   try{navigator.clipboard.writeText(righe.map(r=>r.join("\t")).join("\n")).then(ok,no);}catch(e){no();}
 };
-function testoRiepilogo(){
-  const c=CAP[S.edrc], tipo=$("tipo").selectedOptions[0].text;
-  const L=[`Riepilogo personale minimo mensa – ${nomeMensa()||"mensa non indicata"}`,
-    `Tipologia di servizio: ${tipo}`+(c?(D().tipo===c.t?" (da allegato Lotto 13)":` (diversa dall'allegato: ${NOMI_TIPO[c.t]})`):""),
-    "Rif.: Capitolato Tecnico ed. 2025, Capo II par. 1, Tab. a.1 e a.2",""];
-  const giorni=G.map((g,d)=>{
-    const righe=P.map(([p,nome])=>{
-      const n=val(`${d}.${p}.n`), x=D().tipo==="cottura"&&p!=="col"?val(`${d}.${p}.x`):0;
-      if(!n&&!x)return null;
-      const r=calcola(D().tipo,p,n,x), m=r.asm===null?0:miglioria(S.edrc,p,d);
-      const parti=[];
-      if(r.cuoco!==null)parti.push(`cuoco ${r.cuoco}`,`aiuto cuoco ${r.aiuto}`);
-      if(r.asm!==null)parti.push(`ASM ${r.asm+m}`+(m?` (${r.asm} min + ${m} migl.)`:""));
-      return `• ${nome}: ${n} pasti${x?` + ${x} veicolati`:""} → ${parti.join(", ")||"nessun personale in mensa"}`;
-    }).filter(Boolean);
-    return {g,t:righe.length?righe.join("\n"):"• Nessun servizio"};
+/* ---- Riepilogo del giorno in PDF ---- */
+const JSPDF_URL="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+let jsLoad=null;
+function loadJsPDF(){
+  if(window.jspdf)return Promise.resolve();
+  if(!jsLoad)jsLoad=new Promise((res,rej)=>{const t=document.createElement("script");t.src=JSPDF_URL;t.onload=res;t.onerror=()=>{jsLoad=null;rej(new Error("jspdf"));};document.head.appendChild(t);});
+  return jsLoad;
+}
+loadJsPDF().catch(()=>{});
+const oggiTxt=()=>new Date().toLocaleDateString("it-IT");
+const nomeFile=()=>`Riepilogo_personale_${(nomeMensa()||"mensa").replace(/[^\wÀ-ÿ-]+/g,"_")}_${G[S.giorno]}_${oggiTxt().replace(/\//g,"-")}.pdf`;
+function datiGiorno(){
+  const d=Number(S.giorno), cott=D().tipo==="cottura";
+  return P.map(([p,nome])=>{
+    const n=val(`${d}.${p}.n`), x=cott&&p!=="col"?val(`${d}.${p}.x`):0, r=calcola(D().tipo,p,n,x);
+    const m=r.asm===null?0:miglioria(S.edrc,p,d);
+    return {nome,n,x,cuoco:r.cuoco,aiuto:r.aiuto,asm:r.asm,m,tot:r.asm===null?null:r.asm+m};
   });
-  /* raggruppa i giorni consecutivi con lo stesso contenuto */
-  for(let i=0;i<giorni.length;){
-    let j=i;while(j+1<giorni.length&&giorni[j+1].t===giorni[i].t)j++;
-    L.push((j>i?`${giorni[i].g}–${giorni[j].g}`:giorni[i].g).toUpperCase(),giorni[i].t,"");
-    i=j+1;
-  }
-  const oggi=new Date();
-  L.push(`Generato il ${oggi.toLocaleDateString("it-IT")} – Vivenda S.p.A.`);
+}
+function tipoTxt(){
+  const c=CAP[S.edrc], t=$("tipo").selectedOptions[0].text;
+  return t+(c?(D().tipo===c.t?" (da allegato Lotto 13)":` (diversa dall'allegato: ${NOMI_TIPO[c.t]})`):"");
+}
+function testoBreve(){
+  const L=[`Riepilogo personale minimo – ${nomeMensa()} – ${G[S.giorno]}`,`Tipologia: ${tipoTxt()}`];
+  datiGiorno().forEach(r=>{
+    if(!r.n&&!r.x)return;
+    const p=[];if(r.cuoco!==null)p.push(`cuoco ${r.cuoco}`,`aiuto cuoco ${r.aiuto}`);if(r.tot!==null)p.push(`ASM ${r.tot}`);
+    L.push(`• ${r.nome}: ${r.n} pasti${r.x?` + ${r.x} veicolati`:""} → ${p.join(", ")||"—"}`);
+  });
   return L.join("\n");
 }
-function aggiornaLink(){
-  const t=$("riepTxt").value, ogg=`Riepilogo personale minimo – ${nomeMensa()}`;
-  $("inviaWa").href="https://wa.me/?text="+encodeURIComponent(t);
-  $("inviaMail").href="mailto:?subject="+encodeURIComponent(ogg)+"&body="+encodeURIComponent(t);
+function creaPDF(){
+  const {jsPDF}=window.jspdf, doc=new jsPDF({unit:"mm",format:"a4"});
+  const W=210,M=14,CW=W-2*M, BLU=[0,64,135], GIA=[252,195,70], INK=[20,35,58], MUT=[86,101,122], LIN=[213,222,234];
+  const t=(x,y,str,o={})=>{doc.setFont("helvetica",o.b?"bold":"normal");doc.setFontSize(o.s||10);doc.setTextColor(...(o.c||INK));doc.text(Array.isArray(str)?str:String(str),x,y,o.a?{align:o.a}:undefined);};
+  /* intestazione */
+  try{doc.addImage(document.querySelector("header img").src,"PNG",M,10,30,15.3);}catch(e){}
+  t(M+36,17,"Controllo personale mensa Difesa",{b:1,s:15,c:BLU});
+  t(M+36,23,"Personale minimo in compresenza – Capitolato Tecnico ed. 2025, Capo II par. 1, Tab. a.1 e a.2",{s:8.5,c:MUT});
+  doc.setFillColor(...GIA);doc.rect(M,29,CW,1.2,"F");
+  /* dati */
+  let y=39;
+  [["EDRC / mensa",nomeMensa()],["Tipologia di servizio",tipoTxt()],["Giorno",G[S.giorno]],["Data del riepilogo",oggiTxt()]].forEach(([k,v])=>{
+    t(M,y,k,{s:9,c:MUT});const lines=doc.splitTextToSize(v,CW-48);t(M+48,y,lines,{b:1,s:10.5});y+=6*lines.length;
+  });
+  /* tabella personale */
+  y+=4;t(M,y,"Personale minimo richiesto",{b:1,s:12,c:BLU});y+=4;
+  const cott=D().tipo==="cottura";
+  const cols=cott?[["Servizio",30],["Pasti",19],["Veicolati",21],["Cuoco",18],["Aiuto cuoco",24],["ASM minimo",24],["ASM migl.",20],["ASM totale",26]]
+                 :[["Servizio",34],["Pasti",24],["Cuoco",22],["Aiuto cuoco",28],["ASM minimo",26],["ASM migl.",22],["ASM totale",26]];
+  const scale=CW/cols.reduce((a,c)=>a+c[1],0); cols.forEach(c=>c[1]*=scale);
+  const riga=(vals,h,head)=>{
+    let x=M;
+    if(head){doc.setFillColor(...BLU);doc.rect(M,y,CW,h,"F");}
+    vals.forEach((v,i)=>{
+      const w=cols[i][1];
+      if(!head){doc.setDrawColor(...LIN);doc.rect(x,y,w,h);}
+      t(i?x+w/2:x+2.5,y+h/2+1.4,v,{b:head||i===cols.length-1,s:head?8.5:10,c:head?[255,255,255]:INK,a:i?"center":undefined});
+      x+=w;
+    });
+    y+=h;
+  };
+  riga(cols.map(c=>c[0]),8,true);
+  const f=v=>v===null?"—":String(v);
+  datiGiorno().forEach(r=>riga(cott?[r.nome,String(r.n),r.nome==="Colazione"?"—":String(r.x),f(r.cuoco),f(r.aiuto),f(r.asm),r.tot===null?"—":String(r.m),f(r.tot)]
+                                 :[r.nome,String(r.n),f(r.cuoco),f(r.aiuto),f(r.asm),r.tot===null?"—":String(r.m),f(r.tot)],8));
+  /* piano di lavoro */
+  const o=oreGiorno();
+  if(o.length){
+    y+=10;t(M,y,"Unità e ore offerte nel Piano di lavoro",{b:1,s:12,c:BLU});y+=4;
+    const c2=[["Figura",46],["Colazione",34],["Pranzo",34],["Cena",34],["Totale giorno",34]];
+    const sc=CW/c2.reduce((a,c)=>a+c[1],0);c2.forEach(c=>c[1]*=sc);
+    const riga2=(vals,h,head)=>{let x=M;if(head){doc.setFillColor(...BLU);doc.rect(M,y,CW,h,"F");}
+      vals.forEach((v,i)=>{const w=c2[i][1];if(!head){doc.setDrawColor(...LIN);doc.rect(x,y,w,h);}
+        t(i?x+w/2:x+2.5,y+h/2+1.4,v,{b:head,s:head?8.5:9.5,c:head?[255,255,255]:INK,a:i?"center":undefined});x+=w;});y+=h;};
+    const cel=([n,m])=>n?`${n} (${oreTxt(m)})`:"—";
+    riga2(c2.map(c=>c[0]),8,true);
+    o.forEach(r=>riga2([r.nome,...r.c.map(cel),cel(r.tot)],7.5));
+  }
+  /* note */
+  y+=10;
+  const note=["Valori minimi in compresenza per l'intero servizio: non sono ore né teste in organico e non comprendono sostituzioni, autisti o migliorie.",
+    "Gli scaglioni del Capitolato si riferiscono alla forza presunta dal lunedì al giovedì, esclusi luglio e agosto."];
+  if(cott)note.push("Centro di cottura A.D.: cuochi calcolati su pasti propri + veicolati; ASM sui soli pasti della mensa.");
+  if(D().tipo==="riceve")note.push("Mensa che riceve i pasti: tabella a.2, solo ASM; cuochi e aiuti si contano al centro di cottura.");
+  note.forEach(n=>{const l=doc.splitTextToSize("• "+n,CW);t(M,y,l,{s:8.5,c:MUT});y+=4.2*l.length;});
+  doc.setFillColor(...GIA);doc.rect(M,283,CW,0.6,"F");
+  t(M,288,"Vivenda S.p.A. – Ufficio Qualità e Sicurezza Alimentare",{s:8,c:MUT});t(W-M,288,`Generato il ${oggiTxt()}`,{s:8,c:MUT,a:"right"});
+  return doc;
 }
-$("faiRiep").onclick=()=>{
-  if(!S.edrc){$("riepBox").hidden=true;$("riepAvviso").textContent="Scegli prima la mensa.";return;}
-  $("riepAvviso").textContent="";
-  $("riepTxt").value=testoRiepilogo();$("riepBox").hidden=false;$("riepEsito").textContent="";aggiornaLink();
-};
-$("riepTxt").oninput=aggiornaLink;
-$("copiaRiep").onclick=()=>{
-  const ok=()=>$("riepEsito").textContent="Testo copiato.", no=()=>{$("riepTxt").select();$("riepEsito").textContent="Copia non riuscita: seleziona il testo e copialo.";};
-  try{navigator.clipboard.writeText($("riepTxt").value).then(ok,no);}catch(e){no();}
-};
+const esito=m=>$("riepEsito").textContent=m;
+async function preparaPDF(){
+  if(!S.edrc){esito("Scegli prima la mensa.");return null;}
+  esito("Preparo il PDF…");
+  try{await loadJsPDF();return creaPDF();}
+  catch(e){esito("Impossibile creare il PDF: serve la connessione internet.");return null;}
+}
+$("pdfSalva").onclick=async()=>{const doc=await preparaPDF();if(!doc)return;try{doc.save(nomeFile());esito("PDF salvato.");}catch(e){esito("Salvataggio non consentito in questa pagina: apri lo strumento dal sito.");}};
+async function invia(canale){
+  const doc=await preparaPDF();if(!doc)return;
+  const titolo=`Riepilogo personale minimo – ${nomeMensa()} – ${G[S.giorno]}`;
+  try{
+    const file=new File([doc.output("blob")],nomeFile(),{type:"application/pdf"});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:titolo,text:titolo});
+      esito(canale==="wa"?"Scegli WhatsApp dal menu di condivisione.":"Scegli l'app di posta dal menu di condivisione.");return;
+    }
+  }catch(e){if(e&&e.name==="AbortError"){esito("Invio annullato.");return;}}
+  try{doc.save(nomeFile());}catch(e){}
+  if(canale==="wa"){window.open("https://wa.me/?text="+encodeURIComponent(testoBreve()),"_blank");esito("PDF salvato: allegalo nella chat WhatsApp che si è aperta.");}
+  else{location.href="mailto:?subject="+encodeURIComponent(titolo)+"&body="+encodeURIComponent(testoBreve()+"\n\nIn allegato il PDF del riepilogo.");esito("PDF salvato: allegalo all'e-mail che si è aperta.");}
+}
+$("pdfWa").onclick=()=>invia("wa");
+$("pdfMail").onclick=()=>invia("mail");
 const opt=(sel,v,t)=>$(sel).add(new Option(t,v));
 opt("edrc","","Scegli la mensa…");EDRC.forEach(n=>opt("edrc",n,n));opt("edrc","__altro","Altra mensa…");
 G.forEach((g,d)=>opt("giorno",String(d),g));
