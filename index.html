@@ -52,7 +52,15 @@ td .have{display:block;width:52px;margin:3px auto 0;font-size:13px;padding:2px 4
 .sub{font-size:11px;color:var(--muted);display:block}
 #esito{margin-top:10px;font-weight:600}
 ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+#riepTxt{width:100%;margin-top:10px;font:13.5px/1.45 ui-monospace,Consolas,monospace;resize:vertical}
+a.btn{display:inline-block;text-decoration:none;border:1px solid var(--accent);color:var(--accent);font-weight:600;border-radius:6px;padding:6px 10px}
+a.btn:hover,button.pri:hover{background:var(--accent);color:var(--card)}
+button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+:root[data-theme="dark"] button.pri{color:#0c1524}
+@media (prefers-color-scheme:dark){button.pri{color:#0c1524}}
+:root[data-theme="light"] button.pri{color:#fff}
+a.btn.wa{background:#1f8f4e;border-color:#1f8f4e;color:#fff}a.btn.wa:hover{background:#17703d}
 </style>
 </head>
 <body>
@@ -121,6 +129,20 @@ ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
     <li>La tabella a.1 indica "Oltre 1000": lo scaglione è applicato da 1000 pasti in su.</li>
     <li>Veicolato da centro di cottura A.D.: cuochi calcolati sulla somma dei pasti propri e veicolati; ASM sui soli pasti della mensa (a.1). La mensa che riceve usa la tabella a.2 (solo ASM).</li>
   </ul>
+</section>
+
+<section id="riepilogo">
+  <h2>Riepilogo</h2>
+  <p>Prepara il riepilogo settimanale della mensa scelta e invialo per e-mail o con WhatsApp.</p>
+  <div class="row"><button type="button" id="faiRiep" class="pri">Prepara il riepilogo</button><span id="riepAvviso" class="sub" aria-live="polite"></span></div>
+  <div id="riepBox" hidden>
+    <textarea id="riepTxt" rows="14" aria-label="Testo del riepilogo"></textarea>
+    <div class="row">
+      <a class="btn wa" id="inviaWa" target="_blank" rel="noopener">Invia con WhatsApp</a>
+      <a class="btn" id="inviaMail" target="_blank" rel="noopener">Invia per e-mail</a>
+      <button type="button" id="copiaRiep">Copia il testo</button><span id="riepEsito" class="sub" aria-live="polite"></span>
+    </div>
+  </div>
 </section>
 </main>
 <script>
@@ -308,6 +330,7 @@ function mostra(){
   $("tipo").value=D().tipo;$("altroBox").hidden=S.edrc!=="__altro";
   $("copiatoGiorni").textContent="";
   tabellaPasti();tabellaRis();$("copiato").textContent="";
+  $("riepBox").hidden=true;$("riepAvviso").textContent="";
 }
 $("tipo").onchange=e=>{D().tipo=e.target.value;D().man=!!CAP[S.edrc]&&e.target.value!==capTipo();salva();mostra();};
 $("edrc").onchange=e=>{S.edrc=e.target.value;salva();mostra();};
@@ -347,6 +370,48 @@ $("copia").onclick=()=>{
   const ok=()=>$("copiato").textContent="Copiata: incolla in Excel.";
   const no=()=>$("copiato").textContent="Copia non riuscita in questo browser.";
   try{navigator.clipboard.writeText(righe.map(r=>r.join("\t")).join("\n")).then(ok,no);}catch(e){no();}
+};
+function testoRiepilogo(){
+  const c=CAP[S.edrc], tipo=$("tipo").selectedOptions[0].text;
+  const L=[`Riepilogo personale minimo mensa – ${nomeMensa()||"mensa non indicata"}`,
+    `Tipologia di servizio: ${tipo}`+(c?(D().tipo===c.t?" (da allegato Lotto 13)":` (diversa dall'allegato: ${NOMI_TIPO[c.t]})`):""),
+    "Rif.: Capitolato Tecnico ed. 2025, Capo II par. 1, Tab. a.1 e a.2",""];
+  const giorni=G.map((g,d)=>{
+    const righe=P.map(([p,nome])=>{
+      const n=val(`${d}.${p}.n`), x=D().tipo==="cottura"&&p!=="col"?val(`${d}.${p}.x`):0;
+      if(!n&&!x)return null;
+      const r=calcola(D().tipo,p,n,x), m=r.asm===null?0:miglioria(S.edrc,p,d);
+      const parti=[];
+      if(r.cuoco!==null)parti.push(`cuoco ${r.cuoco}`,`aiuto cuoco ${r.aiuto}`);
+      if(r.asm!==null)parti.push(`ASM ${r.asm+m}`+(m?` (${r.asm} min + ${m} migl.)`:""));
+      return `• ${nome}: ${n} pasti${x?` + ${x} veicolati`:""} → ${parti.join(", ")||"nessun personale in mensa"}`;
+    }).filter(Boolean);
+    return {g,t:righe.length?righe.join("\n"):"• Nessun servizio"};
+  });
+  /* raggruppa i giorni consecutivi con lo stesso contenuto */
+  for(let i=0;i<giorni.length;){
+    let j=i;while(j+1<giorni.length&&giorni[j+1].t===giorni[i].t)j++;
+    L.push((j>i?`${giorni[i].g}–${giorni[j].g}`:giorni[i].g).toUpperCase(),giorni[i].t,"");
+    i=j+1;
+  }
+  const oggi=new Date();
+  L.push(`Generato il ${oggi.toLocaleDateString("it-IT")} – Vivenda S.p.A.`);
+  return L.join("\n");
+}
+function aggiornaLink(){
+  const t=$("riepTxt").value, ogg=`Riepilogo personale minimo – ${nomeMensa()}`;
+  $("inviaWa").href="https://wa.me/?text="+encodeURIComponent(t);
+  $("inviaMail").href="mailto:?subject="+encodeURIComponent(ogg)+"&body="+encodeURIComponent(t);
+}
+$("faiRiep").onclick=()=>{
+  if(!S.edrc){$("riepBox").hidden=true;$("riepAvviso").textContent="Scegli prima la mensa.";return;}
+  $("riepAvviso").textContent="";
+  $("riepTxt").value=testoRiepilogo();$("riepBox").hidden=false;$("riepEsito").textContent="";aggiornaLink();
+};
+$("riepTxt").oninput=aggiornaLink;
+$("copiaRiep").onclick=()=>{
+  const ok=()=>$("riepEsito").textContent="Testo copiato.", no=()=>{$("riepTxt").select();$("riepEsito").textContent="Copia non riuscita: seleziona il testo e copialo.";};
+  try{navigator.clipboard.writeText($("riepTxt").value).then(ok,no);}catch(e){no();}
 };
 const opt=(sel,v,t)=>$(sel).add(new Option(t,v));
 opt("edrc","","Scegli la mensa…");EDRC.forEach(n=>opt("edrc",n,n));opt("edrc","__altro","Altra mensa…");
