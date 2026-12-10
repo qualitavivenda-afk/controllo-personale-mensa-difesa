@@ -6,14 +6,19 @@
 <title>Controllo personale mensa Difesa</title>
 <meta name="claude:search" content="Calcolatore settimanale del personale minimo di mensa: cuoco, aiuto cuoco (secondo cuoco) e ASM in base a numero di pasti, tipologia di servizio, giorno, colazione, pranzo e cena. Permette di confrontare il personale presente con il minimo delle tabelle a.1 e a.2.">
 <style>
-:root{--bg:#f5f6f4;--card:#fff;--ink:#1d2620;--muted:#5d685f;--line:#d8ddd6;--accent:#2f5d46;--bad:#a12a1c;--badbg:#fbe6e2;--okbg:#e5f1e8;--field:#fff}
-@media (prefers-color-scheme:dark){:root{--bg:#121613;--card:#1b211d;--ink:#e6ece7;--muted:#9aa79d;--line:#323b34;--accent:#8fc7a6;--bad:#ff9b8c;--badbg:#45201b;--okbg:#1e3527;--field:#121613}}
-:root[data-theme="dark"]{--bg:#121613;--card:#1b211d;--ink:#e6ece7;--muted:#9aa79d;--line:#323b34;--accent:#8fc7a6;--bad:#ff9b8c;--badbg:#45201b;--okbg:#1e3527;--field:#121613}
-:root[data-theme="light"]{--bg:#f5f6f4;--card:#fff;--ink:#1d2620;--muted:#5d685f;--line:#d8ddd6;--accent:#2f5d46;--bad:#a12a1c;--badbg:#fbe6e2;--okbg:#e5f1e8;--field:#fff}
+:root{--bg:#f2f5f9;--card:#fff;--ink:#14233a;--muted:#56657a;--line:#d5deea;--accent:#004087;--sun:#fcc346;--head:#004087;--headink:#fff;--selbg:#fff3d4;--bad:#a12a1c;--badbg:#fbe6e2;--okbg:#e5f1e8;--field:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0c1524;--card:#132039;--ink:#e6ecf5;--muted:#9fb0c8;--line:#2a3b58;--accent:#8fb6e8;--sun:#fcc346;--head:#1d3d6e;--headink:#fff;--selbg:#3a3118;--bad:#ff9b8c;--badbg:#45201b;--okbg:#1e3527;--field:#0c1524}}
+:root[data-theme="dark"]{--bg:#0c1524;--card:#132039;--ink:#e6ecf5;--muted:#9fb0c8;--line:#2a3b58;--accent:#8fb6e8;--sun:#fcc346;--head:#1d3d6e;--headink:#fff;--selbg:#3a3118;--bad:#ff9b8c;--badbg:#45201b;--okbg:#1e3527;--field:#0c1524}
+:root[data-theme="light"]{--bg:#f2f5f9;--card:#fff;--ink:#14233a;--muted:#56657a;--line:#d5deea;--accent:#004087;--sun:#fcc346;--head:#004087;--headink:#fff;--selbg:#fff3d4;--bad:#a12a1c;--badbg:#fbe6e2;--okbg:#e5f1e8;--field:#fff}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
-main{max-width:1080px;margin:0 auto;padding:24px 16px 48px}
-h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 10px}
+header{background:var(--card);border-bottom:4px solid var(--sun)}
+header .in{max-width:1080px;margin:0 auto;padding:14px 16px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header .logo{background:#fff;border-radius:8px;padding:6px 10px;line-height:0}
+header img{height:52px;width:auto}
+header h1{color:var(--accent)}
+main{max-width:1080px;margin:0 auto;padding:8px 16px 48px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 10px;color:var(--accent)}
 p{margin:0;color:var(--muted)}
 section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px}
 .controls{display:flex;flex-wrap:wrap;gap:14px;align-items:end}
@@ -21,7 +26,7 @@ select#edrc{max-width:min(420px,100%)}
 [hidden]{display:none!important}
 label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
 input,select,button{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
-button{cursor:pointer}button:hover{border-color:var(--accent)}
+button{cursor:pointer;border-color:var(--accent);color:var(--accent);font-weight:600}button:hover{background:var(--accent);color:var(--card)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 label.check{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;padding:7px 0}
 .scroll{overflow-x:auto}
@@ -29,16 +34,16 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{border:1px solid var(--line);padding:5px 6px;text-align:center;white-space:nowrap}
 th{font-size:13px;font-weight:600}
 th.day{text-align:left}
-thead th{background:var(--bg)}
+thead th{background:var(--head);color:var(--headink);border-color:var(--head)}
 td input{width:72px;text-align:right}
-td.start{border-left:3px solid var(--accent)}th.start{border-left:3px solid var(--accent)}
+td.start{border-left:3px solid var(--accent)}th.start{border-left:3px solid var(--sun)}
 td.num{font-weight:600;font-size:16px}
 td.off{color:var(--muted);font-weight:400}
 td.bad{background:var(--badbg);color:var(--bad)}
 td.ok{background:var(--okbg)}
 td b{font-size:16px}
 td.tot{background:var(--bg)}
-tr.sel th,tr.sel td{background:var(--okbg);font-weight:600}
+tr.sel th,tr.sel td{background:var(--selbg);font-weight:600}
 #migl th{white-space:normal}
 td .have{display:block;width:52px;margin:3px auto 0;font-size:13px;padding:2px 4px}
 .vei{display:block;margin-top:4px}
@@ -49,9 +54,9 @@ ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
 </style>
 </head>
 <body>
+<header><div class="in"><span class="logo"><img alt="Vivenda" src="data:image/png;base64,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"></span><div><h1>Controllo personale mensa Difesa</h1>
+<p>Personale minimo in compresenza secondo il Capitolato Tecnico ed. 2025, Capo II par. 1, Tabelle a.1 e a.2.</p></div></div></header>
 <main>
-<h1>Controllo personale mensa Difesa</h1>
-<p>Personale minimo in compresenza secondo il Capitolato Tecnico ed. 2025, Capo II par. 1, Tabelle a.1 e a.2.</p>
 
 <section class="controls">
   <label>EDRC / mensa<select id="edrc"></select></label>
