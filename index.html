@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controllo personale mensa Difesa</title>
+<meta name="claude:search" content="Calcolatore settimanale del personale minimo di mensa: cuoco, aiuto cuoco (secondo cuoco) e ASM in base a numero di pasti, tipologia di servizio, giorno, colazione, pranzo e cena. Permette di confrontare il personale presente con il minimo delle tabelle a.1 e a.2.">
+<style>
+:root{--bg:#f5f6f4;--card:#fff;--ink:#1d2620;--muted:#5d685f;--line:#d8ddd6;--accent:#2f5d46;--bad:#a12a1c;--badbg:#fbe6e2;--okbg:#e5f1e8;--field:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#121613;--card:#1b211d;--ink:#e6ece7;--muted:#9aa79d;--line:#323b34;--accent:#8fc7a6;--bad:#ff9b8c;--badbg:#45201b;--okbg:#1e3527;--field:#121613}}
+:root[data-theme="dark"]{--bg:#121613;--card:#1b211d;--ink:#e6ece7;--muted:#9aa79d;--line:#323b34;--accent:#8fc7a6;--bad:#ff9b8c;--badbg:#45201b;--okbg:#1e3527;--field:#121613}
+:root[data-theme="light"]{--bg:#f5f6f4;--card:#fff;--ink:#1d2620;--muted:#5d685f;--line:#d8ddd6;--accent:#2f5d46;--bad:#a12a1c;--badbg:#fbe6e2;--okbg:#e5f1e8;--field:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 10px}
+p{margin:0;color:var(--muted)}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px}
+.controls{display:flex;flex-wrap:wrap;gap:14px;align-items:end}
+select#edrc{max-width:min(420px,100%)}
+[hidden]{display:none!important}
+label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+input,select,button{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+label.check{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;padding:7px 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--line);padding:5px 6px;text-align:center;white-space:nowrap}
+th{font-size:13px;font-weight:600}
+th.day{text-align:left}
+thead th{background:var(--bg)}
+td input{width:72px;text-align:right}
+td.start{border-left:3px solid var(--accent)}th.start{border-left:3px solid var(--accent)}
+td.num{font-weight:600;font-size:16px}
+td.off{color:var(--muted);font-weight:400}
+td.bad{background:var(--badbg);color:var(--bad)}
+td.ok{background:var(--okbg)}
+td b{font-size:16px}
+td.tot{background:var(--bg)}
+tr.sel th,tr.sel td{background:var(--okbg);font-weight:600}
+#migl th{white-space:normal}
+td .have{display:block;width:52px;margin:3px auto 0;font-size:13px;padding:2px 4px}
+.vei{display:block;margin-top:4px}
+.sub{font-size:11px;color:var(--muted);display:block}
+#esito{margin-top:10px;font-weight:600}
+ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>Controllo personale mensa Difesa</h1>
+<p>Personale minimo in compresenza secondo il Capitolato Tecnico ed. 2025, Capo II par. 1, Tabelle a.1 e a.2.</p>
+
+<section class="controls">
+  <label>EDRC / mensa<select id="edrc"></select></label>
+  <label id="altroBox" hidden>Nome della mensa<input id="altro" type="text"></label>
+  <label>Tipologia di servizio
+    <select id="tipo">
+      <option value="completo">Catering completo</option>
+      <option value="ristorazione">Ristorazione</option>
+      <option value="cottura">Veicolato: centro di cottura dell'A.D.</option>
+      <option value="riceve">Veicolato: mensa che riceve i pasti</option>
+    </select>
+  </label>
+  <label>Giorno
+    <select id="giorno"></select>
+  </label>
+  <label class="check"><input id="confronta" type="checkbox"> Controlla il personale presente</label>
+</section>
+
+<section>
+  <h2>1. Numero di pasti</h2>
+  <p id="aiutoTipo"></p>
+  <div class="scroll"><table id="pasti"></table></div>
+  <div class="row">
+    <button type="button" id="copiaFer">Copia questo giorno su lunedì-giovedì</button>
+    <button type="button" id="copiaTutti">Copia questo giorno su tutta la settimana</button>
+    <button type="button" id="svuota">Svuota questa mensa</button><span id="copiatoGiorni" class="sub" aria-live="polite"></span>
+  </div>
+</section>
+
+<section>
+  <h2>2. Personale necessario</h2>
+  <div class="scroll"><table id="ris"></table></div>
+  <div id="esito" aria-live="polite"></div>
+  <div class="row"><button type="button" id="copia">Copia la tabella (per Excel)</button><span id="copiato" class="sub" aria-live="polite"></span></div>
+</section>
+
+<section>
+  <h2>3. Unità e ore totali offerte (Piano di lavoro)</h2>
+  <p id="notaOre"></p>
+  <div class="scroll"><table id="ore"></table></div>
+</section>
+
+<section>
+  <h2>ASM in miglioria (Piano di lavoro, criterio 1.B)</h2>
+  <p id="notaMigl"></p>
+  <div class="scroll"><table id="migl"></table></div>
+</section>
+
+<section>
+  <h2>Come viene calcolato</h2>
+  <ul>
+    <li>"Aiuto cuoco" corrisponde al <b>secondo cuoco</b> del Capitolato; "ASM" all'assistente mensa.</li>
+    <li>Sono <b>minimi in compresenza</b> per l'intero servizio: non sono ore, né teste in organico, e non comprendono sostituzioni, autisti o migliorie offerte in gara.</li>
+    <li>La colazione prevede solo ASM.</li>
+    <li>Il riquadro 3 riporta i turni scritti nel Piano di lavoro: il numero è quello delle presenze per servizio (a pranzo e a cena si contano separatamente) e le ore sono la somma dei loro turni. Gli autisti sono esclusi.</li>
+    <li>Dove il Piano di lavoro offre un ASM in miglioria, è sommato al minimo (solo se il servizio ha pasti inseriti) e il controllo del personale presente usa il totale.</li>
+    <li>Il Capitolato riferisce gli scaglioni alla forza presunta dal lunedì al giovedì (esclusi luglio e agosto). Qui ogni giorno è calcolato sui pasti inseriti per quel giorno: verificare con il DEC come trattare venerdì, sabato e domenica.</li>
+    <li>La tabella a.1 indica "Oltre 1000": lo scaglione è applicato da 1000 pasti in su.</li>
+    <li>Veicolato da centro di cottura A.D.: cuochi calcolati sulla somma dei pasti propri e veicolati; ASM sui soli pasti della mensa (a.1). La mensa che riceve usa la tabella a.2 (solo ASM).</li>
+  </ul>
+</section>
+</main>
+<script>
+const G=["Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato","Domenica"];
+const P=[["col","Colazione"],["pra","Pranzo"],["cen","Cena"]];
+// [limite superiore, ASM colazione, ASM pranzo/cena, cuoco, secondo cuoco]
+const A1=[[49,1,1,1,0],[99,1,2,1,0],[199,2,3,1,1],[299,3,4,1,1],[399,4,5,1,2],[499,5,6,1,2],[599,5,7,1,2],[699,6,8,1,3],[799,7,9,2,3],[899,8,10,2,4],[999,9,11,2,4],[Infinity,10,12,2,5]];
+// [limite superiore, ASM colazione, ASM pranzo/cena]
+const A2=[[49,1,1],[99,1,2],[199,2,3],[299,3,4],[399,4,5],[499,5,6],[599,5,7],[699,6,8],[799,7,9],[899,8,10],[999,9,11],[Infinity,10,12]];
+const riga=(t,n)=>t.find(r=>n<=r[0]);
+
+/* Restituisce {cuoco, aiuto, asm}; null = non dovuto in questa mensa */
+function calcola(tipo,pasto,n,veic){
+  const col=pasto==="col", i=col?1:2;
+  const r={cuoco:null,aiuto:null,asm:null};
+  if(n>0) r.asm=riga(tipo==="riceve"?A2:A1,n)[i];
+  const perCuochi=tipo==="cottura"?n+veic:n;
+  if(!col&&tipo!=="riceve"&&perCuochi>0){const c=riga(A1,perCuochi);r.cuoco=c[3];r.aiuto=c[4];}
+  return r;
+}
+
+const EDRC=["11° Reggimento Trasmissioni - Caserma D'Avanzo","13° Reggimento Humint - Caserma Santa Barbara","17° Reggimento Artiglieria Controaerei Sforzesca - Caserma Santa Barbara","17° Reggimento Artiglieria Controaerei Sforzesca - Poligono di Foce Verde","17° Stormo Incursori","1° Reggimento Sostegno AVES Idra - Aeroporto O. Savini","2° Reparto Genio A.M. - Ciampino","3° Reggimento Supporto Targeting Bondone - Caserma Lolli Ghetti","41° Reggimento IMINT Cordenons - Caserma Simoni","4ª Brigata Telecomunicazioni - Mensa Sottufficiali (pad. 121)","4ª Brigata Telecomunicazioni - Mensa Unica (pad. 68)","60° Stormo","70° Stormo","72° Stormo","7° Reggimento Difesa CBRN Cremona - Caserma Piave","Centro Militare di Equitazione - Caserma Millevoi","Centro Militare di Equitazione - Villa di Montemaggiore","Centro Polifunzionale di Sperimentazione","Centro Sportivo Remiero M.M. (MARIREMO Sabaudia)","Centro Tecnico Rifornimenti","Comando Aeroporto Vigna di Valle","Comando Artiglieria - Caserma Romano","Comando per la Validazione e Innovazione dell'Esercito - Caserma Giorgi","Divisione Aerea di Sperimentazione - Mensa Marescialli","Marintendenza Roma","Policlinico Militare - Lungodegenza - Caserma Bocchetti","S.M.D. II R.I.S. - Distaccamento Pontegaleria","Scuola di Fanteria - Mensa Monti"];
+/* ASM in miglioria dal Piano di lavoro (criterio 1.B): [mensa, pasto, ultimo giorno (3=giovedì, 4=venerdì)] */
+const MIGL=[
+["4ª Brigata Telecomunicazioni - Mensa Sottufficiali (pad. 121)","pra",3],
+["Divisione Aerea di Sperimentazione - Mensa Marescialli","pra",3],
+["70° Stormo","pra",3],
+["13° Reggimento Humint - Caserma Santa Barbara","pra",3],
+["Scuola di Fanteria - Mensa Monti","col",4],
+["Scuola di Fanteria - Mensa Monti","pra",3],
+["Scuola di Fanteria - Mensa Monti","cen",3],
+["17° Reggimento Artiglieria Controaerei Sforzesca - Caserma Santa Barbara","pra",3],
+["7° Reggimento Difesa CBRN Cremona - Caserma Piave","pra",3],
+["Comando Artiglieria - Caserma Romano","pra",3],
+["S.M.D. II R.I.S. - Distaccamento Pontegaleria","pra",3]];
+const miglioria=(mensa,p,d)=>MIGL.filter(m=>m[0]===mensa&&m[1]===p&&d<=m[2]).length;
+/* Piano di lavoro 1.B: mensa -> [pasto, figura, unità lun..dom, minuti lun..dom] */
+const ORE={"Centro Militare di Equitazione - Caserma Millevoi":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","asm",[3,3,3,3,2,1,1],[540,540,540,540,360,180,180]],["cen","asm",[2,2,2,2,1,1,1],[360,360,360,360,180,180,180]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,300,240,240]],["pra","aiuto",[1,1,1,1,0,0,0],[240,240,240,240,0,0,0]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["pra","asmcc",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["cen","asmcc",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]]],"Policlinico Militare - Lungodegenza - Caserma Bocchetti":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]],["pra","asmcc",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["cen","asmcc",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]]],"17° Reggimento Artiglieria Controaerei Sforzesca - Poligono di Foce Verde":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]],["pra","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["pra","asmcc",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["cen","asmcc",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]]],"Centro Militare di Equitazione - Villa di Montemaggiore":[["pra","asm",[1,1,1,1,0,0,0],[180,180,180,180,0,0,0]],["pra","cuoco",[1,1,1,1,0,0,0],[240,240,240,240,0,0,0]],["pra","asmcc",[1,1,1,1,0,0,0],[150,150,150,150,0,0,0]]],"11° Reggimento Trasmissioni - Caserma D'Avanzo":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","asm",[4,4,4,4,1,1,1],[720,720,720,720,180,180,180]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,240,240,240]],["pra","aiuto",[1,1,1,1,0,0,0],[400,400,400,400,0,0,0]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["pra","asmcc",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["cen","asmcc",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]]],"3° Reggimento Supporto Targeting Bondone - Caserma Lolli Ghetti":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","asm",[3,3,3,3,1,1,1],[540,540,540,540,180,180,180]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]],["pra","asmcc",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["cen","asmcc",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,240,240,240]],["pra","aiuto",[1,1,1,1,0,0,0],[240,240,240,240,0,0,0]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]]],"Centro Tecnico Rifornimenti":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,240,240,240]],["pra","aiuto",[1,1,1,1,0,0,0],[240,240,240,240,0,0,0]],["pra","asm",[3,3,3,3,1,1,1],[540,540,540,540,180,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]]],"4ª Brigata Telecomunicazioni - Mensa Sottufficiali (pad. 121)":[["col","asm",[1,1,1,1,0,0,0],[150,150,150,150,0,0,0]],["pra","cuoco",[1,1,1,1,0,0,0],[400,400,400,400,0,0,0]],["pra","aiuto",[2,2,2,2,0,0,0],[760,760,760,760,0,0,0]],["pra","asm",[6,6,6,6,0,0,0],[1080,1080,1080,1080,0,0,0]],["cen","cuoco",[1,1,1,1,0,0,0],[240,240,240,240,0,0,0]],["cen","asm",[1,1,1,1,0,0,0],[180,180,180,180,0,0,0]]],"4ª Brigata Telecomunicazioni - Mensa Unica (pad. 68)":[["col","asm",[0,0,0,0,1,1,1],[0,0,0,0,150,150,150]],["pra","cuoco",[0,0,0,0,1,1,1],[0,0,0,0,240,240,240]],["pra","asm",[0,0,0,0,1,1,1],[0,0,0,0,180,180,180]],["cen","cuoco",[0,0,0,0,1,1,1],[0,0,0,0,240,240,240]],["cen","asm",[0,0,0,0,1,1,1],[0,0,0,0,180,180,180]]],"60° Stormo":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,240,240,240]],["pra","aiuto",[1,1,1,1,0,0,0],[400,400,400,400,0,0,0]],["pra","asm",[4,4,4,4,1,1,1],[720,720,720,720,180,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]]],"17° Stormo Incursori":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,240,240,240]],["pra","aiuto",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["pra","asm",[3,3,3,3,3,3,3],[540,540,540,540,540,540,540]],["cen","cuoco",[1,1,1,1,1,1,1],[300,300,300,300,300,240,240]],["cen","asm",[2,2,2,2,2,1,1],[360,360,360,360,360,180,180]]],"Divisione Aerea di Sperimentazione - Mensa Marescialli":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[2,2,2,2,1,1,1],[800,800,800,800,400,300,300]],["pra","aiuto",[5,5,5,5,1,0,0],[1840,1840,1840,1840,400,0,0]],["pra","asm",[13,13,13,13,4,2,2],[2340,2340,2340,2340,720,360,360]],["cen","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,300,300,300]],["cen","aiuto",[1,1,1,1,0,0,0],[240,240,240,240,0,0,0]],["cen","asm",[3,3,3,3,2,2,2],[540,540,540,540,360,360,360]]],"70° Stormo":[["col","asm",[2,2,2,2,2,2,2],[300,300,300,300,300,300,300]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,400,400,400]],["pra","aiuto",[2,2,2,2,1,1,1],[760,760,760,760,240,240,240]],["pra","asm",[6,6,6,6,3,3,3],[1080,1080,1080,1080,540,540,540]],["cen","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,300,300,300]],["cen","aiuto",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","asm",[3,3,3,3,3,3,3],[540,540,540,540,540,540,540]]],"72° Stormo":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,300,240,240]],["pra","aiuto",[1,1,1,1,0,0,0],[400,400,400,400,0,0,0]],["pra","asm",[4,4,4,4,2,1,1],[720,720,720,720,360,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[300,300,300,300,240,240,240]],["cen","asm",[2,2,2,2,1,1,1],[360,360,360,360,180,180,180]]],"2° Reparto Genio A.M. - Ciampino":[["pra","cuoco",[1,1,1,1,1,0,0],[400,400,400,400,240,0,0]],["pra","aiuto",[1,1,1,1,0,0,0],[240,240,240,240,0,0,0]],["pra","asm",[3,3,3,3,1,0,0],[540,540,540,540,180,0,0]]],"Comando Aeroporto Vigna di Valle":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,300,240,240]],["pra","aiuto",[1,1,1,1,0,0,0],[240,240,240,240,0,0,0]],["pra","asm",[3,3,3,3,2,1,1],[540,540,540,540,360,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]]],"13° Reggimento Humint - Caserma Santa Barbara":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,240,240,240]],["pra","aiuto",[2,2,2,2,0,0,0],[760,760,760,760,0,0,0]],["pra","asm",[6,6,6,6,1,1,1],[1080,1080,1080,1080,180,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]]],"41° Reggimento IMINT Cordenons - Caserma Simoni":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,240,240,240]],["pra","aiuto",[1,1,1,1,0,0,0],[240,240,240,240,0,0,0]],["pra","asm",[3,3,3,3,1,1,1],[540,540,540,540,180,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]]],"Scuola di Fanteria - Mensa Monti":[["col","asm",[5,5,5,5,5,2,2],[750,750,750,750,750,300,300]],["pra","cuoco",[2,2,2,2,1,1,1],[800,800,800,800,400,400,400]],["pra","aiuto",[3,3,3,3,1,1,1],[1100,1100,1100,1100,300,240,240]],["pra","asm",[10,10,10,10,4,3,3],[1800,1800,1800,1800,720,540,540]],["cen","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,240,240,240]],["cen","aiuto",[2,2,2,2,1,1,1],[760,760,760,760,240,240,240]],["cen","asm",[7,7,7,7,3,3,3],[1260,1260,1260,1260,540,540,540]]],"Comando per la Validazione e Innovazione dell'Esercito - Caserma Giorgi":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,240,240,240]],["pra","aiuto",[1,1,1,1,0,0,0],[400,400,400,400,0,0,0]],["pra","asm",[4,4,4,4,1,1,1],[720,720,720,720,180,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]]],"1° Reggimento Sostegno AVES Idra - Aeroporto O. Savini":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,240,240,240]],["pra","aiuto",[1,1,1,1,0,0,0],[240,240,240,240,0,0,0]],["pra","asm",[3,3,3,3,1,1,1],[540,540,540,540,180,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]]],"Centro Polifunzionale di Sperimentazione":[["pra","cuoco",[1,1,1,1,0,0,0],[400,400,400,400,0,0,0]],["pra","aiuto",[1,1,1,1,0,0,0],[240,240,240,240,0,0,0]],["pra","asm",[3,3,3,3,0,0,0],[540,540,540,540,0,0,0]]],"17° Reggimento Artiglieria Controaerei Sforzesca - Caserma Santa Barbara":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,300,240,240]],["pra","aiuto",[2,2,2,2,0,0,0],[760,760,760,760,0,0,0]],["pra","asm",[8,8,8,8,2,1,1],[1440,1440,1440,1440,360,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[300,300,300,300,240,240,240]],["cen","asm",[2,2,2,2,1,1,1],[360,360,360,360,180,180,180]]],"7° Reggimento Difesa CBRN Cremona - Caserma Piave":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,300,240,240]],["pra","aiuto",[2,2,2,2,0,0,0],[760,760,760,760,0,0,0]],["pra","asm",[6,6,6,6,2,1,1],[1080,1080,1080,1080,360,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]]],"Comando Artiglieria - Caserma Romano":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,400,240,240]],["pra","aiuto",[2,2,2,2,1,0,0],[760,760,760,760,240,0,0]],["pra","asm",[7,7,7,7,3,2,2],[1260,1260,1260,1260,540,360,360]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","aiuto",[1,1,1,1,0,0,0],[240,240,240,240,0,0,0]],["cen","asm",[3,3,3,3,1,1,1],[540,540,540,540,180,180,180]]],"Marintendenza Roma":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["pra","asm",[2,2,2,2,1,1,1],[360,360,360,360,180,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]]],"Centro Sportivo Remiero M.M. (MARIREMO Sabaudia)":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["pra","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]]],"S.M.D. II R.I.S. - Distaccamento Pontegaleria":[["col","asm",[1,1,1,1,1,1,1],[150,150,150,150,150,150,150]],["pra","cuoco",[1,1,1,1,1,1,1],[400,400,400,400,400,240,240]],["pra","aiuto",[2,2,2,2,1,0,0],[760,760,760,760,240,0,0]],["pra","asm",[8,8,8,8,3,1,1],[1440,1440,1440,1440,540,180,180]],["cen","cuoco",[1,1,1,1,1,1,1],[240,240,240,240,240,240,240]],["cen","asm",[1,1,1,1,1,1,1],[180,180,180,180,180,180,180]]]};
+const NOMI_ORE=[["cuoco","Cuoco"],["aiuto","Aiuto cuoco"],["asm","ASM"],["asmcc","ASM al centro cottura"]];
+const oreTxt=m=>m%60?`${Math.floor(m/60)} h ${m%60}`:`${m/60} h`;
+function oreGiorno(){
+  const d=Number(S.giorno), righe=ORE[S.edrc]||[];
+  return NOMI_ORE.map(([f,nome])=>{
+    const c=P.map(([p])=>righe.filter(r=>r[0]===p&&r[1]===f).reduce((a,r)=>[a[0]+r[2][d],a[1]+r[3][d]],[0,0]));
+    return {nome,c,tot:c.reduce((a,x)=>[a[0]+x[0],a[1]+x[1]],[0,0])};
+  }).filter(r=>r.tot[0]);
+}
+function tabellaOre(){
+  const righe=oreGiorno(), g=G[S.giorno].toLowerCase();
+  $("notaOre").textContent=!ORE[S.edrc]?"Scegli la mensa per vedere unità e ore offerte.":!righe.length?`Nessun turno nel Piano per ${g}.`:`Turni offerti per ${g}, indipendenti dai pasti inseriti sopra.`;
+  const cella=([n,m],cls)=>`<td class="${cls}">${n?`<b>${n}</b><span class=sub>${oreTxt(m)}</span>`:"—"}</td>`;
+  const somma=i=>righe.reduce((a,r)=>{const x=i<3?r.c[i]:r.tot;return [a[0]+x[0],a[1]+x[1]];},[0,0]);
+  $("ore").innerHTML=!righe.length?"":"<thead><tr><th class=day>Figura</th>"+P.map(p=>`<th class=start>${p[1]}</th>`).join("")+"<th class=start>Totale giorno</th></tr></thead><tbody>"+
+    righe.map(r=>`<tr><th class=day>${r.nome}</th>${r.c.map(x=>cella(x,"start")).join("")}${cella(r.tot,"start tot")}</tr>`).join("")+
+    `<tr><th class=day>Tutte le figure</th>${[0,1,2].map(i=>cella(somma(i),"start")).join("")}${cella(somma(3),"start tot")}</tr></tbody>`;
+}
+const KEY="controllo-personale-difesa";
+let S={edrc:"",altro:"",giorno:"",confronta:false,dati:{}};
+try{const x=JSON.parse(localStorage.getItem(KEY));
+  if(x&&x.dati)S=x;
+  else if(x&&x.v){ /* dati salvati dalla versione precedente */
+    const k=x.edrc?"__altro":"";S.edrc=k;S.altro=x.edrc||"";S.confronta=!!x.confronta;S.dati[k]={tipo:x.tipo||"completo",v:x.v};
+  }
+}catch(e){}
+if(!S.giorno)S.giorno="0";
+/* ogni mensa conserva i propri numeri */
+const D=()=>S.dati[S.edrc]||(S.dati[S.edrc]={tipo:"completo",v:{}});
+const visibili=()=>[[G[S.giorno],Number(S.giorno)]];
+const nomeMensa=()=>S.edrc==="__altro"?S.altro:S.edrc;
+const salva=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
+const $=id=>document.getElementById(id);
+const val=k=>Math.max(0,Math.floor(Number(D().v[k])||0));
+const FIG=[["cuoco","Cuoco"],["aiuto","Aiuto cuoco"],["asm","ASM"]];
+const figure=p=>p==="col"?[FIG[2]]:FIG;
+
+const AIUTI={completo:"Inserisci i pasti di ogni servizio. Lascia vuoto se il servizio non si effettua.",
+ristorazione:"Inserisci i pasti di ogni servizio. Si applica la stessa tabella del catering completo.",
+cottura:"Per pranzo e cena: sopra i pasti della mensa del centro di cottura, sotto quelli veicolati ad altre mense.",
+riceve:"Inserisci i pasti consegnati a questa mensa. Cuochi e aiuti si contano al centro di cottura."};
+
+function tabellaPasti(){
+  $("aiutoTipo").textContent=AIUTI[D().tipo];
+  let h="<thead><tr><th class=day>Giorno</th>"+P.map(p=>`<th class=start>${p[1]}</th>`).join("")+"</tr></thead><tbody>";
+  const campo=(k,lab)=>`<input type=number min=0 step=1 inputmode=numeric data-k="${k}" value="${D().v[k]??""}" aria-label="${lab}">`;
+  visibili().forEach(([g,d])=>{
+    h+=`<tr><th class=day>${g}</th>`+P.map(([p,nome])=>{
+      let c=campo(`${d}.${p}.n`,`Pasti ${nome} ${g}`);
+      if(D().tipo==="cottura"&&p!=="col") c+=`<span class=vei><span class=sub>veicolati</span>${campo(`${d}.${p}.x`,`Pasti veicolati ${nome} ${g}`)}</span>`;
+      return `<td class=start>${c}</td>`;}).join("")+"</tr>";
+  });
+  $("pasti").innerHTML=h+"</tbody>";
+}
+
+function tabellaRis(){
+  let h="<thead><tr><th class=day rowspan=2>Giorno</th>"+P.map(([p,n])=>`<th class=start colspan=${figure(p).length}>${n}</th>`).join("")+"</tr><tr>"+
+    P.map(([p])=>figure(p).map((f,i)=>`<th${i?"":" class=start"}>${f[1]}</th>`).join("")).join("")+"</tr></thead><tbody>";
+  visibili().forEach(([g,d])=>{
+    h+=`<tr><th class=day>${g}</th>`+P.map(([p,n])=>figure(p).map((f,i)=>{
+      const k=`${d}.${p}.${f[0]}`;
+      const campo=S.confronta?`<input class=have type=number min=0 data-k="${k}" value="${D().v[k]??""}" aria-label="Presenti ${f[1]} ${n} ${g}">`:"";
+      return `<td id="c${d}${p}${f[0]}" data-s="${i?0:1}"><span></span>${campo}</td>`;}).join("")).join("")+"</tr>";
+  });
+  $("ris").innerHTML=h+"</tbody>";
+  aggiorna();
+}
+
+function aggiorna(){
+  const mancanti=[], daCompilare=[];
+  let servizi=0;
+  visibili().forEach(([g,d])=>P.forEach(([p,n])=>{
+    const r=calcola(D().tipo,p,val(`${d}.${p}.n`),val(`${d}.${p}.x`));
+    const extra=r.asm===null?0:miglioria(S.edrc,p,d), minAsm=r.asm;
+    if(extra) r.asm+=extra;
+    figure(p).forEach(([f,nome])=>{
+      const td=$(`c${d}${p}${f}`), req=r[f], k=`${d}.${p}.${f}`;
+      let cls=td.dataset.s==="1"?"start ":"";
+      cls+=req===null?"off":"num";
+      td.firstChild.textContent=req===null?"—":req;
+      if(f==="asm"&&extra){const n=document.createElement("small");n.className="sub";n.textContent=`${minAsm} min + ${extra} migl.`;td.firstChild.append(n);}
+      if(req!==null){
+        servizi++;
+        if(S.confronta&&req>0){
+          if((D().v[k]??"")==="") daCompilare.push(k);
+          else if(val(k)<req){cls+=" bad";mancanti.push(`${g} ${n.toLowerCase()}: ${nome} −${req-val(k)}`);}
+          else cls+=" ok";
+        }
+      }
+      td.className=cls;
+    });
+  }));
+  const e=$("esito");
+  e.style.color="";
+  if(!servizi) e.textContent="Inserisci il numero di pasti per vedere il personale necessario.";
+  else if(!S.confronta) e.textContent="";
+  else if(mancanti.length){e.style.color="var(--bad)";e.textContent=`Sotto il minimo: ${mancanti.join("; ")}.`+(daCompilare.length?` Ancora ${daCompilare.length} caselle da compilare.`:"");}
+  else if(daCompilare.length) e.textContent=`Controllo incompleto: ${daCompilare.length} caselle "presenti" da compilare.`;
+  else e.textContent="Personale presente conforme ai minimi in tutti i servizi del giorno.";
+}
+
+document.addEventListener("input",ev=>{
+  const k=ev.target.dataset&&ev.target.dataset.k;
+  if(k){D().v[k]=ev.target.value;aggiorna();salva();}
+  else if(ev.target.id==="altro"){S.altro=ev.target.value;salva();}
+});
+function elencoMigl(){
+  const nomi={col:"Colazione",pra:"Pranzo",cen:"Cena"};
+  $("migl").innerHTML="<thead><tr><th class=day>Mensa</th><th>Servizio</th><th>Giorni</th><th>ASM in più</th></tr></thead><tbody>"+
+    MIGL.map(([m,p,f])=>`<tr${m===S.edrc?" class=sel":""}><th class=day>${m}</th><td>${nomi[p]}</td><td>${f===4?"lun-ven":"lun-gio"}</td><td>+1</td></tr>`).join("")+"</tbody>";
+  const n=MIGL.filter(m=>m[0]===S.edrc).length;
+  $("notaMigl").textContent=!S.edrc?"Scegli la mensa per applicarle al calcolo.":n?"Le righe evidenziate sono applicate alla mensa scelta.":"Nessuna miglioria per la mensa scelta.";
+  const avviso={"7° Reggimento Difesa CBRN Cremona - Caserma Piave":"cena lun-gio","Centro Sportivo Remiero M.M. (MARIREMO Sabaudia)":"pranzo lun-gio","Comando per la Validazione e Innovazione dell'Esercito - Caserma Giorgi":"pranzo del venerdì"}[S.edrc];
+  if(avviso) $("notaMigl").textContent+=` Da chiarire: nel Piano, a ${avviso}, è offerto 1 ASM contro 2 indicati come richiesti.`;
+}
+function mostra(){
+  elencoMigl();tabellaOre();
+  $("tipo").value=D().tipo;$("altroBox").hidden=S.edrc!=="__altro";
+  $("copiatoGiorni").textContent="";
+  tabellaPasti();tabellaRis();$("copiato").textContent="";
+}
+$("tipo").onchange=e=>{D().tipo=e.target.value;salva();mostra();};
+$("edrc").onchange=e=>{S.edrc=e.target.value;salva();mostra();};
+$("giorno").onchange=e=>{S.giorno=e.target.value;salva();mostra();};
+$("confronta").onchange=e=>{S.confronta=e.target.checked;salva();tabellaRis();};
+function copiaGiorno(fino){
+  const da=S.giorno;
+  for(let d=0;d<=fino;d++) P.forEach(([p])=>["n","x"].forEach(x=>D().v[`${d}.${p}.${x}`]=D().v[`${da}.${p}.${x}`]??""));
+  salva();mostra();$("copiato").textContent="";
+  $("copiatoGiorni").textContent=`Pasti di ${G[da].toLowerCase()} copiati.`;
+}
+$("copiaFer").onclick=()=>copiaGiorno(3);
+$("copiaTutti").onclick=()=>copiaGiorno(6);
+let conferma=false;
+$("svuota").onclick=e=>{
+  const b=e.target;
+  if(!conferma){conferma=true;b.textContent="Premi ancora per svuotare";setTimeout(()=>{conferma=false;b.textContent="Svuota questa mensa";},3000);return;}
+  conferma=false;b.textContent="Svuota questa mensa";D().v={};salva();tabellaPasti();tabellaRis();
+};
+$("copia").onclick=()=>{
+  const righe=[["EDRC",nomeMensa()],["Tipologia",$("tipo").selectedOptions[0].text],["Giorno","Servizio","Pasti","Pasti veicolati","Cuoco","Aiuto cuoco","ASM minimo","ASM miglioria","ASM totale"]];
+  visibili().forEach(([g,d])=>P.forEach(([p,n])=>{
+    const x=D().tipo==="cottura"&&p!=="col"?val(`${d}.${p}.x`):0, r=calcola(D().tipo,p,val(`${d}.${p}.n`),x);
+    righe.push([g,n,val(`${d}.${p}.n`),x,r.cuoco??"",r.aiuto??"",r.asm??"",r.asm===null?"":miglioria(S.edrc,p,d),r.asm===null?"":r.asm+miglioria(S.edrc,p,d)]);
+  }));
+  const o=oreGiorno();
+  if(o.length){righe.push([],["Piano di lavoro","Servizio","Figura","Unità","Ore (h:mm)"]);
+    o.forEach(r=>r.c.forEach(([n,m],i)=>{if(n)righe.push([G[S.giorno],P[i][1],r.nome,n,`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`]);}));}
+  const ok=()=>$("copiato").textContent="Copiata: incolla in Excel.";
+  const no=()=>$("copiato").textContent="Copia non riuscita in questo browser.";
+  try{navigator.clipboard.writeText(righe.map(r=>r.join("\t")).join("\n")).then(ok,no);}catch(e){no();}
+};
+const opt=(sel,v,t)=>$(sel).add(new Option(t,v));
+opt("edrc","","Scegli la mensa…");EDRC.forEach(n=>opt("edrc",n,n));opt("edrc","__altro","Altra mensa…");
+G.forEach((g,d)=>opt("giorno",String(d),g));
+$("edrc").value=S.edrc;$("giorno").value=S.giorno;$("altro").value=S.altro;$("confronta").checked=S.confronta;
+mostra();
+</script>
+</body>
+</html>
