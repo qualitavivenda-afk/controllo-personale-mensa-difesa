@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Controllo personale mensa Difesa</title>
-<meta name="claude:search" content="Calcolatore settimanale del personale minimo di mensa: cuoco, aiuto cuoco (secondo cuoco) e ASM in base a numero di pasti, tipologia di servizio, giorno, colazione, pranzo e cena. Permette di confrontare il personale presente con il minimo delle tabelle a.1 e a.2.">
+<meta name="claude:search" content="Calcolatore settimanale del personale minimo di mensa: cuoco, aiuto cuoco (secondo cuoco) e ASM in base a numero di pasti, tipologia di servizio, giorno, colazione, pranzo e cena. Tipologia di servizio e pasti presunti precompilati per le mense del Lotto 13, con colori Vivenda.">
 <style>
 :root{--bg:#f2f5f9;--card:#fff;--ink:#14233a;--muted:#56657a;--line:#d5deea;--accent:#004087;--sun:#fcc346;--head:#004087;--headink:#fff;--selbg:#fff3d4;--bad:#a12a1c;--badbg:#fbe6e2;--okbg:#e5f1e8;--field:#fff}
 @media (prefers-color-scheme:dark){:root{--bg:#0c1524;--card:#132039;--ink:#e6ecf5;--muted:#9fb0c8;--line:#2a3b58;--accent:#8fb6e8;--sun:#fcc346;--head:#1d3d6e;--headink:#fff;--selbg:#3a3118;--bad:#ff9b8c;--badbg:#45201b;--okbg:#1e3527;--field:#0c1524}}
@@ -74,7 +74,6 @@ ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
   <label>Giorno
     <select id="giorno"></select>
   </label>
-  <label class="check"><input id="confronta" type="checkbox"> Controlla il personale presente</label>
 </section>
 
 <section>
@@ -116,7 +115,7 @@ ul{margin:0;padding-left:18px;color:var(--muted);font-size:13.5px}
     <li>La colazione prevede solo ASM.</li>
     <li>Tipologia di servizio e pasti di partenza provengono dall'allegato Lotto 13 (esigenze di vettovagliamento 2026): lunedì-giovedì, venerdì, sabato e festivi, esclusi luglio e agosto, con razione ordinaria, media e pesante sommate. Il 13° Rgt. Humint e il 41° Rgt. IMINT, a catering completo, sono anche centri di cottura A.D.: i pasti veicolati a Caserma Bocchetti e a Caserma Lolli Ghetti sono sommati per i cuochi.</li>
     <li>Il riquadro 3 riporta i turni scritti nel Piano di lavoro: il numero è quello delle presenze per servizio (a pranzo e a cena si contano separatamente) e le ore sono la somma dei loro turni. Gli autisti sono esclusi.</li>
-    <li>Dove il Piano di lavoro offre un ASM in miglioria, è sommato al minimo (solo se il servizio ha pasti inseriti) e il controllo del personale presente usa il totale.</li>
+    <li>Dove il Piano di lavoro offre un ASM in miglioria, è sommato al minimo (solo se il servizio ha pasti inseriti).</li>
     <li>Il Capitolato riferisce gli scaglioni alla forza presunta dal lunedì al giovedì (esclusi luglio e agosto). Qui ogni giorno è calcolato sui pasti inseriti per quel giorno: verificare con il DEC come trattare venerdì, sabato e domenica.</li>
     <li>La tabella a.1 indica "Oltre 1000": lo scaglione è applicato da 1000 pasti in su.</li>
     <li>Veicolato da centro di cottura A.D.: cuochi calcolati sulla somma dei pasti propri e veicolati; ASM sui soli pasti della mensa (a.1). La mensa che riceve usa la tabella a.2 (solo ASM).</li>
@@ -189,6 +188,7 @@ try{const x=JSON.parse(localStorage.getItem(KEY));
   }
 }catch(e){}
 if(!S.giorno)S.giorno="0";
+S.confronta=false; /* controllo del personale presente disattivato */
 /* ogni mensa conserva i propri numeri */
 const capTipo=()=>(CAP[S.edrc]||{}).t||"completo";
 const D=()=>{let d=S.dati[S.edrc];
@@ -311,7 +311,6 @@ function mostra(){
 $("tipo").onchange=e=>{D().tipo=e.target.value;D().man=!!CAP[S.edrc]&&e.target.value!==capTipo();salva();mostra();};
 $("edrc").onchange=e=>{S.edrc=e.target.value;salva();mostra();};
 $("giorno").onchange=e=>{S.giorno=e.target.value;salva();mostra();};
-$("confronta").onchange=e=>{S.confronta=e.target.checked;salva();tabellaRis();};
 function copiaGiorno(fino){
   const da=S.giorno;
   for(let d=0;d<=fino;d++) P.forEach(([p])=>["n","x"].forEach(x=>D().v[`${d}.${p}.${x}`]=D().v[`${da}.${p}.${x}`]??""));
@@ -351,7 +350,7 @@ $("copia").onclick=()=>{
 const opt=(sel,v,t)=>$(sel).add(new Option(t,v));
 opt("edrc","","Scegli la mensa…");EDRC.forEach(n=>opt("edrc",n,n));opt("edrc","__altro","Altra mensa…");
 G.forEach((g,d)=>opt("giorno",String(d),g));
-$("edrc").value=S.edrc;$("giorno").value=S.giorno;$("altro").value=S.altro;$("confronta").checked=S.confronta;
+$("edrc").value=S.edrc;$("giorno").value=S.giorno;$("altro").value=S.altro;
 mostra();
 </script>
 </body>
